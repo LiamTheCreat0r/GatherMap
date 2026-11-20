@@ -5,6 +5,7 @@ import 'package:gathermap/core/state/base_controller.dart';
 import 'package:gathermap/features/auth/presentation/auth_controller.dart';
 import 'package:gathermap/features/events/domain/event.dart';
 import 'package:gathermap/features/events/domain/event_repository.dart';
+import 'package:gathermap/features/events/presentation/bring_list_controller.dart';
 import 'package:gathermap/features/events/presentation/event_controller.dart';
 import 'package:gathermap/features/profile/presentation/profile_controller.dart';
 
@@ -54,7 +55,19 @@ void main() {
 
     expect(dependencies.eventRepository, isNotNull);
     expect(dependencies.eventGuestRepository, isNotNull);
+    expect(dependencies.bringListRepository, isNotNull);
     expect(dependencies.friendRepository, isNotNull);
+  });
+
+  test('the bring-list controller builds without touching the network', () {
+    final controller = BringListController(
+      AppDependencies().bringListRepository,
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.status, ControllerStatus.idle);
+    expect(controller.items, isEmpty);
+    expect(controller.eventId, isNull);
   });
 
   test('a controller can be built without a Supabase client', () {
