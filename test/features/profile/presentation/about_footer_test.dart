@@ -19,7 +19,7 @@ void main() {
     await _pump(tester, () async => '1.0.0 (1)');
 
     expect(find.byType(AppLogo), findsOneWidget);
-    expect(find.text('GatherMap'), findsOneWidget);
+    expect(find.text('Gathermap'), findsOneWidget);
     expect(find.text('Version 1.0.0 (1)'), findsOneWidget);
   });
 

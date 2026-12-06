@@ -35,7 +35,7 @@ class SplashScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'GatherMap',
+                    'Gathermap',
                     style: context.textStyles.pageTitleStyle.copyWith(
                       color: context.colors.accentColor,
                     ),

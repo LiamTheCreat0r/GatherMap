@@ -1,4 +1,4 @@
-# GatherMap — Agent Guide
+# Gathermap — Agent Guide
 
 Flutter app (Dart SDK `^3.11.4`, Flutter stable) backed by Supabase, organised
 **feature-first with a clean-architecture core**:

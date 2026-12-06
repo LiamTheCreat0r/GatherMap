@@ -1,6 +1,6 @@
 {
-    "name": "GatherMap",
-    "short_name": "GatherMap",
+    "name": "Gathermap",
+    "short_name": "Gathermap",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFF4A3",

@@ -1,4 +1,4 @@
-"""Generate GatherMap's branding images from the square master logo.
+"""Generate Gathermap's branding images from the square master logo.
 
 Usage (from the repo root, needs Pillow + numpy):
 

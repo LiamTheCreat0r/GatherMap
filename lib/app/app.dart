@@ -16,7 +16,7 @@ class MyApp extends StatelessWidget {
         valueListenable: AppThemes.themeModeValue,
         builder: (context, mode, _) {
           return MaterialApp(
-            title: 'GatherMap',
+            title: 'Gathermap',
             debugShowCheckedModeBanner: false,
             theme: AppThemes.lightTheme,
             darkTheme: AppThemes.darkTheme,
