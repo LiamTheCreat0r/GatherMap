@@ -105,6 +105,8 @@ class EventController extends BaseController {
     String? emojiIcon,
     String? color,
     bool? isPublic,
+    double? latitude,
+    double? longitude,
   }) => runQuery<Event?>(() async {
     final updated = await _repository.update(
       id,
@@ -115,6 +117,8 @@ class EventController extends BaseController {
         emojiIcon: emojiIcon,
         color: color,
         isPublic: isPublic,
+        latitude: latitude,
+        longitude: longitude,
       ),
     );
     if (updated == null) return null;

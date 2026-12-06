@@ -50,6 +50,8 @@ class EventPatch {
     this.emojiIcon,
     this.color,
     this.isPublic,
+    this.latitude,
+    this.longitude,
   });
 
   final DateTime? scheduledAt;
@@ -58,6 +60,10 @@ class EventPatch {
   final String? emojiIcon;
   final String? color;
   final bool? isPublic;
+
+  /// The pinned position, set together with a geocoded [location].
+  final double? latitude;
+  final double? longitude;
 }
 
 /// How the events feature reads and writes the `event` table.

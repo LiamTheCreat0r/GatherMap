@@ -77,6 +77,21 @@ void main() {
       expect(payload['name'], 'Renamed');
       expect(payload.containsKey('scheduled_at'), isFalse);
       expect(payload.containsKey('is_public'), isFalse);
+      expect(payload.containsKey('latitude'), isFalse);
+    });
+
+    test('carries the coordinates of a new place', () {
+      final payload = mapper.toUpdate(
+        const EventPatch(
+          location: 'Place du Capitole',
+          latitude: 43.6045,
+          longitude: 1.4442,
+        ),
+      );
+
+      expect(payload['location'], 'Place du Capitole');
+      expect(double.parse(payload['latitude'].toString()), 43.6045);
+      expect(double.parse(payload['longitude'].toString()), 1.4442);
     });
   });
 }

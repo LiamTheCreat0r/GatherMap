@@ -8,10 +8,13 @@ import '../../../../core/theme/custom_colors.dart';
 import '../../../../core/theme/custom_text_styles.dart';
 import '../../../../core/widgets/avatar_row.dart';
 import '../../../../core/widgets/loading_dots.dart';
+import '../../domain/address_search.dart';
 import '../../domain/event.dart';
 import '../../domain/event_guest.dart';
+import '../event_controller.dart';
 import '../event_formatters.dart';
 import '../event_guest_controller.dart';
+import 'event_form_fields.dart';
 
 /// The tabs of the event detail sheet, in display order.
 enum _DetailTab { overview, guests, chat, bring, photos }
@@ -223,6 +226,65 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     return nearest;
   }
 
+  /// Runs an edit through [EventController], explaining a failure in a snack
+  /// bar. The sheet picks the updated event up from the controller.
+  Future<void> _save(
+    Future<Event?> Function(EventController events) write,
+  ) async {
+    final events = context.read<EventController>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final updated = await write(events);
+    if (!mounted || updated != null) return;
+    messenger?.showSnackBar(
+      SnackBar(content: Text(events.error ?? 'La modification a échoué.')),
+    );
+  }
+
+  /// Asks for a new place, picked from the geocoder so the pin can move.
+  Future<void> _editLocation(Event event) async {
+    final picked = await showDialog<AddressSuggestion>(
+      context: context,
+      builder: (_) => _LocationEditor(initialValue: event.location),
+    );
+    if (picked == null || !mounted) return;
+    await _save(
+      (events) => events.update(
+        event.id,
+        location: picked.placeName,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+      ),
+    );
+  }
+
+  /// Asks for a new date, then a new time.
+  Future<void> _editSchedule(Event event) async {
+    final current = event.scheduledAt;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final day = DateUtils.dateOnly(current);
+    final date = await showDatePicker(
+      context: context,
+      initialDate: day,
+      // A past event keeps its own date pickable.
+      firstDate: day.isBefore(today) ? day : today,
+      lastDate: today.add(const Duration(days: 365 * 5)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+    );
+    if (time == null || !mounted) return;
+    final scheduledAt = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    await _save((events) => events.update(event.id, scheduledAt: scheduledAt));
+  }
+
   void _dismiss() {
     if (_isDismissing) return;
     _isDismissing = true;
@@ -237,7 +299,14 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     final colors = context.colors;
     final textStyles = context.textStyles;
     final guestController = context.watch<EventGuestController>();
-    final event = widget.event;
+    // The freshest copy, so an edit (or a realtime update) shows at once.
+    final event =
+        context.select<EventController?, Event?>(
+          (events) => events?.events
+              .where((candidate) => candidate.id == widget.event.id)
+              .firstOrNull,
+        ) ??
+        widget.event;
     final accent = eventColorFromHex(event.color, colors.accentColor);
     final isUpcoming = eventIsUpcoming(event.scheduledAt);
     final isOrganizer =
@@ -334,6 +403,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                               child: _buildTab(
                                 guestController,
+                                event: event,
+                                isOrganizer: isOrganizer,
                                 accent: accent,
                                 colors: colors,
                                 textStyles: textStyles,
@@ -356,16 +427,26 @@ class _EventDetailSheetState extends State<EventDetailSheet>
 
   Widget _buildTab(
     EventGuestController controller, {
+    required Event event,
+    required bool isOrganizer,
     required Color accent,
     required CustomColors colors,
     required CustomTextStyles textStyles,
   }) {
     return switch (_activeTab) {
       _DetailTab.overview => _OverviewTab(
-        event: widget.event,
+        event: event,
         accent: accent,
         colors: colors,
         textStyles: textStyles,
+        // Only the organiser may change their event (the `event_update_own`
+        // policy enforces it too).
+        onEditLocation: isOrganizer ? () => _editLocation(event) : null,
+        onEditSchedule: isOrganizer ? () => _editSchedule(event) : null,
+        onSetPublic: isOrganizer
+            ? (isPublic) =>
+                  _save((events) => events.update(event.id, isPublic: isPublic))
+            : null,
       ),
       _DetailTab.guests => _GuestsTab(
         controller: controller,
@@ -810,12 +891,21 @@ class _OverviewTab extends StatelessWidget {
     required this.accent,
     required this.colors,
     required this.textStyles,
+    this.onEditLocation,
+    this.onEditSchedule,
+    this.onSetPublic,
   });
 
   final Event event;
   final Color accent;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+
+  /// Edit actions, set only for the organiser; `null` leaves a section
+  /// read-only.
+  final VoidCallback? onEditLocation;
+  final VoidCallback? onEditSchedule;
+  final ValueChanged<bool>? onSetPublic;
 
   @override
   Widget build(BuildContext context) {
@@ -838,9 +928,11 @@ class _OverviewTab extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _SectionCard(
+          key: const ValueKey('event-edit-location'),
           label: 'LIEU',
           colors: colors,
           textStyles: textStyles,
+          onTap: onEditLocation,
           child: Row(
             children: [
               Icon(Icons.place_outlined, size: 18, color: accent),
@@ -864,19 +956,44 @@ class _OverviewTab extends StatelessWidget {
           child: Column(
             children: [
               _DetailRow(
+                key: const ValueKey('event-edit-when'),
                 icon: Icons.schedule_outlined,
                 label: 'Quand',
                 value: formatEventLongDate(event.scheduledAt),
                 colors: colors,
                 textStyles: textStyles,
+                onTap: onEditSchedule,
+                trailing: onEditSchedule == null
+                    ? null
+                    : Icon(
+                        Icons.edit_outlined,
+                        size: 16,
+                        color: colors.secondaryTextColor,
+                      ),
               ),
               const SizedBox(height: 10),
               _DetailRow(
+                key: const ValueKey('event-edit-visibility'),
                 icon: event.isPublic ? Icons.public : Icons.lock_outline,
                 label: 'Visibilité',
                 value: event.isPublic ? 'Public' : 'Privé',
                 colors: colors,
                 textStyles: textStyles,
+                onTap: onSetPublic == null
+                    ? null
+                    : () => onSetPublic!(!event.isPublic),
+                trailing: onSetPublic == null
+                    ? null
+                    : SizedBox(
+                        height: 24,
+                        child: Switch(
+                          value: event.isPublic,
+                          onChanged: onSetPublic,
+                          activeThumbColor: accent,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
               ),
               if (hasCreatedAt) ...[
                 const SizedBox(height: 10),
@@ -897,55 +1014,84 @@ class _OverviewTab extends StatelessWidget {
 }
 
 /// Rounded card with a small uppercase label above its content.
+///
+/// With [onTap] the whole card is tappable and shows a pencil next to its
+/// label.
 class _SectionCard extends StatelessWidget {
   const _SectionCard({
+    super.key,
     required this.label,
     required this.child,
     required this.colors,
     required this.textStyles,
+    this.onTap,
   });
 
   final String label;
   final Widget child;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.secondarySurfaceColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.borderColor),
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: colors.secondarySurfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: colors.borderColor),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: textStyles.legendStyle.copyWith(
-              color: colors.secondaryTextColor,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1,
-            ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: textStyles.legendStyle.copyWith(
+                        color: colors.secondaryTextColor,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: colors.secondaryTextColor,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              child,
+            ],
           ),
-          const SizedBox(height: 8),
-          child,
-        ],
+        ),
       ),
     );
   }
 }
 
+/// One labelled value of the « DÉTAILS » card; tappable when [onTap] is set,
+/// with an optional [trailing] control.
 class _DetailRow extends StatelessWidget {
   const _DetailRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.colors,
     required this.textStyles,
+    this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
@@ -953,10 +1099,12 @@ class _DetailRow extends StatelessWidget {
   final String value;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+  final VoidCallback? onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 18, color: colors.secondaryTextColor),
@@ -978,7 +1126,17 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
+    );
+    if (onTap == null) return row;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: row,
+      ),
     );
   }
 }
@@ -1247,6 +1405,80 @@ class _EmptyTab extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Dialog asking the organiser for their event's new place.
+///
+/// Pops with the geocoded suggestion picked from the list, so the pin moves
+/// with it; free text alone cannot be saved.
+class _LocationEditor extends StatefulWidget {
+  const _LocationEditor({required this.initialValue});
+
+  final String initialValue;
+
+  @override
+  State<_LocationEditor> createState() => _LocationEditorState();
+}
+
+class _LocationEditorState extends State<_LocationEditor> {
+  AddressSuggestion? _picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+
+    return AlertDialog(
+      backgroundColor: colors.cardColor,
+      title: Text(
+        'Modifier le lieu',
+        style: textStyles.subTitleStyle.copyWith(
+          color: colors.primaryTextColor,
+        ),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AddressField(
+              service: context.read<AddressSearch>(),
+              initialValue: widget.initialValue,
+              colors: colors,
+              textStyles: textStyles,
+              onChanged: (_) {
+                if (_picked != null) setState(() => _picked = null);
+              },
+              onSuggestionSelected: (suggestion) =>
+                  setState(() => _picked = suggestion),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Choisissez une adresse dans la liste pour déplacer l’épingle.',
+              style: textStyles.labelStyle.copyWith(
+                color: colors.secondaryTextColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          key: const ValueKey('event-location-save'),
+          onPressed: _picked == null
+              ? null
+              : () => Navigator.pop(context, _picked),
+          style: FilledButton.styleFrom(backgroundColor: colors.accentColor),
+          child: const Text('Enregistrer'),
+        ),
+      ],
     );
   }
 }

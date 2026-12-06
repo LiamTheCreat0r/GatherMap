@@ -46,5 +46,7 @@ class EventMapper {
     emojiIcon: patch.emojiIcon,
     color: patch.color,
     isPublic: patch.isPublic,
+    latitude: patch.latitude,
+    longitude: patch.longitude,
   );
 }
