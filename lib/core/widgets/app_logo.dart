@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The GatherMap mascot: the orange pin with eyes standing in its ring.
 ///
