@@ -81,6 +81,9 @@ flutter:
     # To add assets to your application, add an assets section, like this:
     assets:
         - assets/icons/
+        # logo + mascot shown in-app (assets/launcher/ only feeds the icon and
+        # splash generators, so it is not bundled)
+        - assets/branding/
     #   - images/a_dot_ham.jpeg
 
     # An image asset can refer to one or more resolution-specific "variants", see
