@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Localized formatting shared by the event detail sheet.
 ///
@@ -59,7 +59,14 @@ const List<String> _monthsLongFr = [
 String formatEventShortDate(DateTime date) {
   final local = date.toLocal();
   return '${_weekdaysShortFr[local.weekday - 1]} ${local.day} '
-      '${_monthsShortFr[local.month - 1]} · ${_formatTime(local)}';
+      '${_monthsShortFr[local.month - 1]} · ${formatEventTime(local)}';
+}
+
+/// Start time in the French style, e.g. `20h00`, in local time.
+String formatEventTime(DateTime date) {
+  final local = date.toLocal();
+  return '${local.hour.toString().padLeft(2, '0')}h'
+      '${local.minute.toString().padLeft(2, '0')}';
 }
 
 /// Long date line for the overview card, e.g.
@@ -68,7 +75,7 @@ String formatEventLongDate(DateTime date) {
   final local = date.toLocal();
   return '${_weekdaysLongFr[local.weekday - 1]} ${local.day} '
       '${_monthsLongFr[local.month - 1]} ${local.year} '
-      'à ${_formatTime(local)}';
+      'à ${formatEventTime(local)}';
 }
 
 /// Whether [scheduledAt] is still ahead of [now].
@@ -86,7 +93,3 @@ Color eventColorFromHex(String hex, Color fallback) {
 
   return Color(cleaned.length == 6 ? 0xFF000000 | value : value);
 }
-
-String _formatTime(DateTime date) =>
-    '${date.hour.toString().padLeft(2, '0')}h'
-    '${date.minute.toString().padLeft(2, '0')}';

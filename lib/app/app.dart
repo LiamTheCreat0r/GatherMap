@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/di/providers.dart';
 import '../core/routing/app_routes.dart';
