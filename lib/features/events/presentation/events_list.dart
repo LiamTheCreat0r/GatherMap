@@ -1,45 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../../core/state/base_controller.dart';
 import '../../../core/theme/custom_colors.dart';
 import '../../../core/theme/custom_text_styles.dart';
+import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/avatar_row.dart';
+import '../../../core/widgets/loading_dots.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/section_title.dart';
-
-/// Minimal event shape used to render the Events list while the real Supabase
-/// fetch is not wired up yet. Named `EventItem` to avoid clashing with the
-/// generated `Event` model in `lib/models/event.dart`.
-class EventItem {
-  const EventItem({
-    required this.name,
-    required this.date,
-    required this.time,
-    required this.location,
-    this.attendees = const [],
-    this.photoCount = 0,
-  });
-
-  /// Event title, e.g. "Apéro des voisins".
-  final String name;
-
-  /// Scheduled date; only its month and day are shown.
-  final DateTime date;
-
-  /// French formatted start time, e.g. "18h30".
-  final String time;
-
-  /// Short place label shown next to the time.
-  final String location;
-
-  /// Display names of the people attending (used for avatar initials).
-  final List<String> attendees;
-
-  /// Number of photos already uploaded to a past event.
-  final int photoCount;
-
-  /// Whether the event happens after [now].
-  bool isUpcoming(DateTime now) => date.isAfter(now);
-}
+import '../domain/event.dart';
+import 'event_controller.dart';
+import 'event_formatters.dart';
 
 /// French month abbreviations, indexed by `DateTime.month - 1`.
 ///
@@ -59,95 +31,52 @@ const List<String> _monthsFr = [
   'DÉC.',
 ];
 
-/// Placeholder events, expressed relative to "now" so the upcoming/past split
-/// stays correct no matter when the app is run.
-List<EventItem> _placeholderEvents() {
-  final now = DateTime.now();
-  return [
-    EventItem(
-      name: 'Apéro des voisins',
-      date: now.add(const Duration(days: 2)),
-      time: '18h30',
-      location: 'Café de la Gare',
-      attendees: const ['Léa', 'Tom', 'Inès', 'Marc', 'Sofia'],
-    ),
-    EventItem(
-      name: 'Randonnée au coucher du soleil',
-      date: now.add(const Duration(days: 5)),
-      time: '17h00',
-      location: 'Parc de Sceaux',
-      attendees: const ['Hugo', 'Camille', 'Yanis', 'Alice'],
-    ),
-    EventItem(
-      name: 'Soirée jeux de société',
-      date: now.add(const Duration(days: 9)),
-      time: '20h00',
-      location: 'La Réserve aux Jeux',
-      attendees: const ['Nina', 'Paul', 'Chloé'],
-    ),
-    EventItem(
-      name: 'Brunch dominical',
-      date: now.add(const Duration(days: 16)),
-      time: '11h30',
-      location: 'Maison Rose',
-      attendees: const ['Emma', 'Lucas', 'Jade', 'Noah', 'Milo', 'Anna'],
-    ),
-    EventItem(
-      name: 'Concert acoustique',
-      date: now.subtract(const Duration(days: 3)),
-      time: '21h00',
-      location: 'Le Rockstore',
-      attendees: const ['Lou', 'Théo', 'Manon'],
-      photoCount: 12,
-    ),
-    EventItem(
-      name: 'Atelier céramique',
-      date: now.subtract(const Duration(days: 8)),
-      time: '14h00',
-      location: 'Studio Argile',
-      attendees: const ['Sarah', 'Enzo'],
-      photoCount: 6,
-    ),
-    EventItem(
-      name: 'Course cycliste urbaine',
-      date: now.subtract(const Duration(days: 15)),
-      time: '9h30',
-      location: 'Buttes-Chaumont',
-      attendees: const ['Max', 'Lina', 'Omar', 'Zoe'],
-      photoCount: 23,
-    ),
-    EventItem(
-      name: 'Visite du vieux port',
-      date: now.subtract(const Duration(days: 24)),
-      time: '10h00',
-      location: 'Vieux-Port',
-      attendees: const ['Eva', 'Nils'],
-      photoCount: 4,
-    ),
-  ];
+/// Names drawn by [_attendeesFor] until the list loads real guests.
+const List<String> _placeholderNames = ['Léa', 'Tom', 'Inès', 'Marc', 'Sofia'];
+
+/// Attendee names for an event's avatar row.
+///
+/// TODO: replace with the event's accepted guests once the list loads them
+/// (one batched `event_invitation` + `profiles` query for every loaded event).
+/// Until then this returns placeholder names, two to five per event, derived
+/// from the id so a row keeps the same avatars across rebuilds.
+List<String> _attendeesFor(Event event) {
+  final seed = event.id.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
+  return _placeholderNames.take(2 + seed % 4).toList();
 }
 
-/// Muted avatar tints that read well on both the light and dark card colour.
-/// Events tab: an orange header over a scrollable, sectioned list of
-/// upcoming and past events.
+/// Events tab: an orange header over a scrollable, sectioned list of the
+/// upcoming and past events the user can see.
 ///
-/// All colours and text styles come from the [CustomColors] and
-/// [CustomTextStyles] theme extensions, so light and dark mode are handled by
-/// the active theme with no branching here.
-class EventsList extends StatelessWidget {
+/// The list comes from the shared [EventController], loaded once when the tab
+/// is first built and again on pull-to-refresh. All colours and text styles
+/// come from the [CustomColors] and [CustomTextStyles] theme extensions, so
+/// light and dark mode are handled by the active theme with no branching here.
+class EventsList extends StatefulWidget {
   const EventsList({super.key});
+
+  @override
+  State<EventsList> createState() => _EventsListState();
+}
+
+class _EventsListState extends State<EventsList> {
+  @override
+  void initState() {
+    super.initState();
+    // Deferred a frame: the controller notifies synchronously when the query
+    // starts, which must not happen during this build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _load();
+    });
+  }
+
+  Future<void> _load() => context.read<EventController>().fetch();
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<CustomColors>()!;
     final textStyles = Theme.of(context).extension<CustomTextStyles>()!;
-
-    final now = DateTime.now();
-    final events = _placeholderEvents();
-    final upcoming = events.where((e) => e.isUpcoming(now)).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
-    final past = events.where((e) => !e.isUpcoming(now)).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
@@ -155,44 +84,176 @@ class EventsList extends StatelessWidget {
         children: [
           const PageHeader(title: 'Événements'),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (upcoming.isNotEmpty) ...[
-                  SectionTitle(
-                    label: 'À VENIR',
-                    textStyles: textStyles,
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < upcoming.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    _EventRow(
-                      event: upcoming[i],
-                      colors: colors,
-                      textStyles: textStyles,
-                    ),
-                  ],
-                ],
-                if (upcoming.isNotEmpty && past.isNotEmpty)
-                  const SizedBox(height: 20),
-                if (past.isNotEmpty) ...[
-                  SectionTitle(
-                    label: 'PASSÉS',
-                    textStyles: textStyles,
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < past.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    _EventRow(
-                      event: past[i],
-                      colors: colors,
-                      textStyles: textStyles,
-                    ),
-                  ],
-                ],
-              ],
+            child: _EventsBody(
+              onRefresh: _load,
+              colors: colors,
+              textStyles: textStyles,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Everything under the header: loader, error, empty state or the sections.
+class _EventsBody extends StatelessWidget {
+  const _EventsBody({
+    required this.onRefresh,
+    required this.colors,
+    required this.textStyles,
+  });
+
+  final Future<void> Function() onRefresh;
+  final CustomColors colors;
+  final CustomTextStyles textStyles;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<EventController>();
+    final (:upcoming, :past) = controller.upcomingAndPast();
+    final hasEvents = upcoming.isNotEmpty || past.isNotEmpty;
+
+    if (!hasEvents) {
+      switch (controller.status) {
+        case ControllerStatus.idle:
+        case ControllerStatus.loading:
+          return Center(child: LoadingDots(color: colors.accentColor));
+        case ControllerStatus.error:
+          return _ErrorState(
+            message: controller.error,
+            onRetry: onRefresh,
+            colors: colors,
+            textStyles: textStyles,
+          );
+        case ControllerStatus.ready:
+          break;
+      }
+    }
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: colors.accentColor,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          // A failed refresh keeps the rows already on screen; say so above
+          // them instead of swapping the list for the error state.
+          if (hasEvents && controller.hasError) ...[
+            AppErrorText(message: controller.error),
+            const SizedBox(height: 12),
+          ],
+          if (!hasEvents) _EmptyState(colors: colors, textStyles: textStyles),
+          if (upcoming.isNotEmpty) ...[
+            SectionTitle(
+              label: 'À VENIR',
+              textStyles: textStyles,
+              colors: colors,
+            ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < upcoming.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _EventRow(
+                event: upcoming[i],
+                upcoming: true,
+                colors: colors,
+                textStyles: textStyles,
+              ),
+            ],
+          ],
+          if (upcoming.isNotEmpty && past.isNotEmpty)
+            const SizedBox(height: 20),
+          if (past.isNotEmpty) ...[
+            SectionTitle(label: 'PASSÉS', textStyles: textStyles, colors: colors),
+            const SizedBox(height: 8),
+            for (var i = 0; i < past.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _EventRow(
+                event: past[i],
+                upcoming: false,
+                colors: colors,
+                textStyles: textStyles,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown when the first load failed and there is nothing to display.
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({
+    required this.message,
+    required this.onRetry,
+    required this.colors,
+    required this.textStyles,
+  });
+
+  final String? message;
+  final Future<void> Function() onRetry;
+  final CustomColors colors;
+  final CustomTextStyles textStyles;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Impossible de charger les événements',
+              textAlign: TextAlign.center,
+              style: textStyles.subTitleStyle.copyWith(
+                color: colors.primaryTextColor,
+              ),
+            ),
+            AppErrorText(message: message),
+            const SizedBox(height: 20),
+            AppSecondaryButton(label: 'Réessayer', onPressed: onRetry),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the load succeeded but returned no events.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.colors, required this.textStyles});
+
+  final CustomColors colors;
+  final CustomTextStyles textStyles;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 48),
+      child: Column(
+        children: [
+          Icon(
+            Icons.event_outlined,
+            size: 40,
+            color: colors.secondaryTextColor,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Aucun événement',
+            textAlign: TextAlign.center,
+            style: textStyles.subTitleStyle.copyWith(
+              color: colors.primaryTextColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Les événements de tes cercles apparaîtront ici.',
+            textAlign: TextAlign.center,
+            style: textStyles.labelStyle.copyWith(
+              color: colors.secondaryTextColor,
             ),
           ),
         ],
@@ -206,18 +267,21 @@ class EventsList extends StatelessWidget {
 class _EventRow extends StatelessWidget {
   const _EventRow({
     required this.event,
+    required this.upcoming,
     required this.colors,
     required this.textStyles,
   });
 
-  final EventItem event;
+  final Event event;
+
+  /// Which section the row sits in; decided once by the split so the row's
+  /// styling always matches its section.
+  final bool upcoming;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
-    final upcoming = event.isUpcoming(DateTime.now());
-
     return InkWell(
       onTap: () => Navigator.pushNamed(context, '/events/placeholder'),
       borderRadius: BorderRadius.circular(12),
@@ -226,7 +290,7 @@ class _EventRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _DateBlock(
-              date: event.date,
+              date: event.scheduledAt.toLocal(),
               upcoming: upcoming,
               colors: colors,
               textStyles: textStyles,
@@ -257,6 +321,7 @@ class _DateBlock extends StatelessWidget {
     required this.textStyles,
   });
 
+  /// Local date of the event; only its month and day are shown.
   final DateTime date;
   final bool upcoming;
   final CustomColors colors;
@@ -296,8 +361,8 @@ class _DateBlock extends StatelessWidget {
   }
 }
 
-/// Flexible rounded information card: title, meta line and attendee avatars,
-/// with a trailing chevron (upcoming) or photo indicator (past).
+/// Flexible rounded information card: emoji and title, meta line and attendee
+/// avatars, with a trailing chevron (upcoming) or photo indicator (past).
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
     required this.event,
@@ -306,13 +371,18 @@ class _InfoCard extends StatelessWidget {
     required this.textStyles,
   });
 
-  final EventItem event;
+  final Event event;
   final bool upcoming;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
+    final attendees = _attendeesFor(event);
+    final title = event.emojiIcon.isEmpty
+        ? event.name
+        : '${event.emojiIcon} ${event.name}';
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -328,7 +398,7 @@ class _InfoCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  event.name,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textStyles.subTitleStyle.copyWith(
@@ -337,70 +407,31 @@ class _InfoCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${event.time} · ${event.location}',
+                  '${formatEventTime(event.scheduledAt)} · ${event.location}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textStyles.labelStyle.copyWith(
                     color: colors.secondaryTextColor,
                   ),
                 ),
-                if (event.attendees.isNotEmpty) ...[
+                if (attendees.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  AvatarRow(
-                    names: event.attendees,
-                    ringColor: colors.cardColor,
-                  ),
+                  AvatarRow(names: attendees, ringColor: colors.cardColor),
                 ],
               ],
             ),
           ),
           const SizedBox(width: 8),
-          _TrailingIndicator(
-            upcoming: upcoming,
-            photoCount: event.photoCount,
-            colors: colors,
-            textStyles: textStyles,
-          ),
+          upcoming
+              ? Icon(Icons.chevron_right, size: 22, color: colors.accentColor)
+              // No photo data yet, so past events show the bare indicator.
+              : Icon(
+                  Icons.photo_outlined,
+                  size: 16,
+                  color: colors.secondaryTextColor,
+                ),
         ],
       ),
-    );
-  }
-}
-
-/// Orange chevron for upcoming events, small photo indicator for past ones.
-class _TrailingIndicator extends StatelessWidget {
-  const _TrailingIndicator({
-    required this.upcoming,
-    required this.photoCount,
-    required this.colors,
-    required this.textStyles,
-  });
-
-  final bool upcoming;
-  final int photoCount;
-  final CustomColors colors;
-  final CustomTextStyles textStyles;
-
-  @override
-  Widget build(BuildContext context) {
-    if (upcoming) {
-      return Icon(Icons.chevron_right, size: 22, color: colors.accentColor);
-    }
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.photo_outlined, size: 16, color: colors.secondaryTextColor),
-        if (photoCount > 0) ...[
-          const SizedBox(height: 2),
-          Text(
-            '$photoCount',
-            style: textStyles.legendStyle.copyWith(
-              color: colors.secondaryTextColor,
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

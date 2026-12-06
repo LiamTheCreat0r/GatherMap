@@ -17,6 +17,8 @@ import 'package:gathermap/app/shell/navbar.dart';
 import 'package:gathermap/core/di/providers.dart';
 import 'package:gathermap/core/routing/app_routes.dart';
 import 'package:gathermap/core/theme/app_themes.dart';
+import 'package:gathermap/features/events/domain/event.dart';
+import 'package:gathermap/features/events/domain/event_repository.dart';
 
 /// A no-op MapLibre platform used while the navbar shell is under test.
 ///
@@ -43,9 +45,34 @@ class _FakeMapLibrePlatform extends MapLibreMethodChannel {
   void dispose() {}
 }
 
-/// The signed-in app: the tab shell on the app's own controller wiring.
+/// Serves an empty event table so the Events tab, which loads on mount, never
+/// reaches for Supabase.
+class _EmptyEventRepository implements EventRepository {
+  @override
+  Future<List<Event>> fetch({EventScope scope = EventScope.all}) async =>
+      const [];
+
+  @override
+  Future<Event?> fetchById(String id) async => null;
+
+  @override
+  Future<Event> create(NewEvent draft) => throw UnimplementedError();
+
+  @override
+  Future<Event?> update(String id, EventPatch patch) async => null;
+
+  @override
+  Future<void> delete(String id) async {}
+
+  @override
+  Stream<List<Event>> watch() => const Stream.empty();
+}
+
+/// The signed-in app: the tab shell on the app's own controller wiring, with
+/// only the event table swapped for an in-memory one.
 Widget _shell() {
   return buildProviderScope(
+    dependencies: AppDependencies(eventRepository: _EmptyEventRepository()),
     child: MaterialApp(
       theme: AppThemes.lightTheme,
       navigatorObservers: [currentRouteObserver],

@@ -81,7 +81,13 @@ class _MapState extends State<Map> {
   /// Drives the loading overlay; flipped once the style has loaded.
   bool _isStyleLoaded = false;
 
-  /// Events currently loaded, refreshed from the controller on every build.
+  /// The controller's full event list as of the last build, kept only to
+  /// detect when it changes (the controller hands out a new list per change).
+  List<Event> _sourceEvents = const [];
+
+  /// Upcoming events from [_sourceEvents] — the ones the map pins. The
+  /// controller is shared with the Events tab, which also needs past events,
+  /// so the filter happens here rather than in the query.
   List<Event> _events = const [];
 
   /// True once the camera has been fitted to the pins. The fit runs a single
@@ -124,7 +130,7 @@ class _MapState extends State<Map> {
     // (calling it synchronously here would notify mid-build).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<EventController>().fetchUpcoming();
+      context.read<EventController>().fetch();
     });
   }
 
@@ -464,8 +470,9 @@ class _MapState extends State<Map> {
     final themeChanged =
         colors.accentColor != _accentBeforeBuild ||
         colors.cardColor != _cardBeforeBuild;
-    if (!identical(events, _events) || themeChanged) {
-      _events = events;
+    if (!identical(events, _sourceEvents) || themeChanged) {
+      _sourceEvents = events;
+      _events = EventController.splitUpcoming(events).upcoming;
       _accentBeforeBuild = colors.accentColor;
       _cardBeforeBuild = colors.cardColor;
       // Sync after this build: MapLibre may still be loading its style, in
@@ -480,7 +487,7 @@ class _MapState extends State<Map> {
     // A refresh can drop the event whose sheet is open; close it rather than
     // leaving stale details on screen.
     final selected = widget.selectedEvent;
-    if (selected != null && !events.any((event) => event.id == selected.id)) {
+    if (selected != null && !_events.any((event) => event.id == selected.id)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final current = widget.selectedEvent;
