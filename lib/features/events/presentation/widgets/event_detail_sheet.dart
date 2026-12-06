@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -37,9 +38,12 @@ extension on _DetailTab {
 ///
 /// Non-modal: it is placed in the map page's `Stack`, above the map, header and
 /// create-event button, so the map remains interactive behind it. It starts
-/// compact (title, date and the RSVP buttons, which show the answer counts);
-/// dragging its handle expands it to fill the page body, while the detail
-/// content scrolls on its own without resizing the sheet.
+/// compact (title, date and the RSVP buttons, which show the answer counts).
+///
+/// The whole sheet can be dragged, like the Google Maps place sheet: dragging
+/// up grows it to fill the page body before the content scrolls, and dragging
+/// down scrolls the content back to its top before shrinking or closing the
+/// sheet. A flick moves it on to the next size.
 class EventDetailSheet extends StatefulWidget {
   const EventDetailSheet({
     super.key,
@@ -91,8 +95,12 @@ class _EventDetailSheetState extends State<EventDetailSheet>
 
   late final AnimationController _sheetAnimation;
 
-  /// Scrolls only the panel content; it never resizes the sheet.
-  final ScrollController _contentController = ScrollController();
+  /// Scrolls the panel content, handing drags to the sheet first; see
+  /// [_SheetScrollPosition].
+  late final ScrollController _contentController = _SheetScrollController(this);
+
+  /// Height the sheet sizes against, from the last layout.
+  double _availableHeight = 0;
 
   _DetailTab _activeTab = _DetailTab.overview;
 
@@ -135,17 +143,28 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     }
   }
 
-  /// Resizes the sheet while the drag handle is being dragged.
-  ///
-  /// Content scrolling does not touch the sheet: only this handle calls into
-  /// the animation controller.
-  void _onHandleDragUpdate(DragUpdateDetails details, double availableHeight) {
-    if (availableHeight <= 0) return;
-    final next = _sheetAnimation.value - details.delta.dy / availableHeight;
-    _sheetAnimation.value = next.clamp(_minSize, _expandedSize);
+  /// True when the sheet fills the page body, so drags scroll the content.
+  bool get _isExpanded => _sheetAnimation.value >= _expandedSize - 0.001;
+
+  /// Stops a settle in progress so a new drag takes over from where it is.
+  void _stopSheet() => _sheetAnimation.stop();
+
+  /// Moves the sheet with the finger by [delta] logical pixels (positive is
+  /// down) and returns the part it could not absorb, having hit its full or
+  /// smallest size.
+  double _dragSheetBy(double delta) {
+    if (_availableHeight <= 0 || _isDismissing) return delta;
+    final current = _sheetAnimation.value;
+    final next = (current - delta / _availableHeight).clamp(
+      _minSize,
+      _expandedSize,
+    );
+    _sheetAnimation.value = next;
+    return delta - (current - next) * _availableHeight;
   }
 
-  /// Settles the sheet once the handle or header is released.
+  /// Settles the sheet once a drag on it is released, given the finger's
+  /// downward [velocity] in logical pixels per second.
   ///
   /// A flick moves to the next snap size in its direction, like the Google
   /// Maps place sheet, so the sheet can be thrown open without dragging it
@@ -153,10 +172,9 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   ///
   /// The sheet then springs to that size starting at the finger's release
   /// speed, so a throw keeps its momentum instead of restarting from rest.
-  void _onHandleDragEnd(DragEndDetails details, double availableHeight) {
+  void _settleSheet(double velocity) {
     if (_isDismissing) return;
 
-    final velocity = details.velocity.pixelsPerSecond.dy;
     final target = _releaseTarget(_sheetAnimation.value, velocity);
     if (target == null) {
       _dismiss();
@@ -165,8 +183,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
 
     // Downward pixels per second → sheet-size fractions per second, growing
     // upward like the size does.
-    final sizeVelocity = availableHeight > 0
-        ? -velocity / availableHeight
+    final sizeVelocity = _availableHeight > 0
+        ? -velocity / _availableHeight
         : 0.0;
     _sheetAnimation.animateWith(
       SpringSimulation(
@@ -228,6 +246,7 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
+        _availableHeight = availableHeight;
         return AnimatedBuilder(
           animation: _sheetAnimation,
           builder: (context, _) {
@@ -255,17 +274,17 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                   ),
                   child: Column(
                     children: [
-                      // Only this handle resizes the sheet. The list below
-                      // scrolls independently, so reading the details never
-                      // drags the whole window up or down.
+                      // The handle sits above the scrolling content, so it
+                      // drives the sheet itself; the content hands its drags
+                      // over through [_SheetScrollPosition].
                       GestureDetector(
                         key: const ValueKey('event-detail-handle'),
                         behavior: HitTestBehavior.opaque,
-                        onVerticalDragStart: (_) => _sheetAnimation.stop(),
+                        onVerticalDragStart: (_) => _stopSheet(),
                         onVerticalDragUpdate: (details) =>
-                            _onHandleDragUpdate(details, availableHeight),
+                            _dragSheetBy(details.delta.dy),
                         onVerticalDragEnd: (details) =>
-                            _onHandleDragEnd(details, availableHeight),
+                            _settleSheet(details.velocity.pixelsPerSecond.dy),
                         child: const SizedBox(
                           width: double.infinity,
                           child: _DragHandle(),
@@ -275,20 +294,16 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                         child: ListView(
                           key: const ValueKey('event-detail-scroll'),
                           controller: _contentController,
+                          // Always scrollable, so short content still takes
+                          // the drags that move the sheet. Clamping, so the
+                          // content never bounces while the sheet moves.
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: ClampingScrollPhysics(),
+                          ),
                           padding: EdgeInsets.zero,
                           children: [
-                            // The whole header area above the tab menu is a
-                            // drag surface: title, date, organiser and RSVP
-                            // counts all move the sheet rather than scrolling.
-                            GestureDetector(
+                            KeyedSubtree(
                               key: const ValueKey('event-detail-header'),
-                              behavior: HitTestBehavior.opaque,
-                              onVerticalDragStart: (_) =>
-                                  _sheetAnimation.stop(),
-                              onVerticalDragUpdate: (details) =>
-                                  _onHandleDragUpdate(details, availableHeight),
-                              onVerticalDragEnd: (details) =>
-                                  _onHandleDragEnd(details, availableHeight),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -1233,5 +1248,79 @@ class _EmptyTab extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Content scroll controller whose drags move the sheet before the content.
+class _SheetScrollController extends ScrollController {
+  _SheetScrollController(this._sheet);
+
+  final _EventDetailSheetState _sheet;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _SheetScrollPosition(
+    _sheet,
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+  );
+}
+
+/// Shares one drag between the sheet and its content.
+///
+/// Dragging up grows the sheet until it fills the page, then scrolls the
+/// content. Dragging down scrolls the content back to its top, then shrinks
+/// the sheet. A release after the sheet moved settles the sheet, with the
+/// release velocity, instead of flinging the content.
+class _SheetScrollPosition extends ScrollPositionWithSingleContext {
+  _SheetScrollPosition(
+    this._sheet, {
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+  });
+
+  final _EventDetailSheetState _sheet;
+
+  /// True once the current drag has moved the sheet.
+  bool _movedSheet = false;
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
+    _sheet._stopSheet();
+    _movedSheet = false;
+    return super.drag(details, dragCancelCallback);
+  }
+
+  @override
+  void applyUserOffset(double delta) {
+    // [delta] is positive while the finger moves down.
+    final grows = delta < 0 && !_sheet._isExpanded;
+    final shrinks = delta > 0 && pixels <= minScrollExtent;
+    if (!grows && !shrinks) {
+      super.applyUserOffset(delta);
+      return;
+    }
+    _movedSheet = true;
+    final rest = _sheet._dragSheetBy(delta);
+    if (rest != 0) super.applyUserOffset(rest);
+  }
+
+  @override
+  void goBallistic(double velocity) {
+    // Also called after layout changes, e.g. while the sheet animates; only a
+    // release that moved the sheet settles it.
+    if (!_movedSheet) {
+      super.goBallistic(velocity);
+      return;
+    }
+    _movedSheet = false;
+    // A scroll velocity is positive while the finger moves up.
+    _sheet._settleSheet(-velocity);
+    super.goBallistic(0);
   }
 }

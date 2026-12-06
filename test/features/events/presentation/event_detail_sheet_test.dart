@@ -75,6 +75,7 @@ Widget _harness(
   EventGuestController controller, {
   VoidCallback? onClose,
   String? currentUserId,
+  double height = 700,
 }) {
   return ChangeNotifierProvider<EventGuestController>.value(
     value: controller,
@@ -83,7 +84,7 @@ Widget _harness(
       home: Scaffold(
         body: SizedBox(
           width: 390,
-          height: 700,
+          height: height,
           child: Stack(
             children: [
               Positioned.fill(
@@ -309,39 +310,115 @@ void main() {
     });
   });
 
-  testWidgets('scrolling content does not resize the sheet', (tester) async {
-    final controller = EventGuestController(
-      _FakeGuestRepository(book: _book()),
-    );
-    addTearDown(controller.dispose);
+  group('dragging the content', () {
+    late EventGuestController controller;
+    var closed = false;
 
-    await tester.pumpWidget(_harness(_event(), controller));
-    await tester.pumpAndSettle();
+    Finder panel() => find.byKey(const ValueKey('event-detail-panel'));
+    Finder content() => find.byKey(const ValueKey('event-detail-scroll'));
+    double sheetTop(WidgetTester tester) => tester.getTopLeft(panel()).dy;
 
-    final panel = find.byKey(const ValueKey('event-detail-panel'));
-    final content = find.byKey(const ValueKey('event-detail-scroll'));
+    /// The tab strip: content that, unlike the header, never used to move
+    /// the sheet.
+    Finder tabs() => find.text('APERÇU');
 
-    // Expand first so the scrolling area is the detail content, not the
-    // compact header.
-    await tester.drag(
-      find.byKey(const ValueKey('event-detail-handle')),
-      const Offset(0, -600),
-    );
-    await tester.pumpAndSettle();
+    Future<double> pumpCompact(WidgetTester tester) async {
+      closed = false;
+      controller = EventGuestController(_FakeGuestRepository(book: _book()));
+      addTearDown(controller.dispose);
+      // Tall enough that the compact sheet shows the tab strip.
+      tester.view
+        ..physicalSize = const Size(390, 1200)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _harness(
+          _event(),
+          controller,
+          onClose: () => closed = true,
+          height: 1100,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return sheetTop(tester);
+    }
 
-    final sheetTop = tester.getTopLeft(panel).dy;
-    final tabTop = tester.getTopLeft(find.text('APERÇU')).dy;
+    /// Drags like a finger does, in many small moves.
+    Future<void> slowDrag(
+      WidgetTester tester,
+      Finder finder,
+      double dy, {
+      int steps = 30,
+    }) async {
+      final gesture = await tester.startGesture(tester.getCenter(finder));
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(Offset(0, dy / steps));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Hold still before lifting, so the release carries no velocity.
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
 
-    await tester.drag(content, const Offset(0, -40));
-    await tester.pumpAndSettle();
+    testWidgets('up expands the sheet', (tester) async {
+      await pumpCompact(tester);
 
-    expect(tester.getTopLeft(panel).dy, moreOrLessEquals(sheetTop, epsilon: 1));
-    expect(tester.getTopLeft(find.text('APERÇU')).dy, lessThan(tabTop));
+      await slowDrag(tester, tabs(), -800);
 
-    await tester.drag(content, const Offset(0, 300));
-    await tester.pumpAndSettle();
+      expect(sheetTop(tester), moreOrLessEquals(0, epsilon: 1));
+    });
 
-    expect(tester.getTopLeft(panel).dy, moreOrLessEquals(sheetTop, epsilon: 1));
+    testWidgets('a short flick up expands the sheet', (tester) async {
+      await pumpCompact(tester);
+
+      await tester.fling(tabs(), const Offset(0, -80), 1500);
+      await tester.pumpAndSettle();
+
+      expect(sheetTop(tester), moreOrLessEquals(0, epsilon: 1));
+    });
+
+    testWidgets('down from compact closes the sheet', (tester) async {
+      await pumpCompact(tester);
+
+      await slowDrag(tester, tabs(), 300);
+
+      expect(closed, isTrue);
+    });
+
+    testWidgets('scrolls an expanded sheet before moving it', (tester) async {
+      // The usual size, where the expanded content is taller than the sheet.
+      closed = false;
+      controller = EventGuestController(_FakeGuestRepository(book: _book()));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _harness(_event(), controller, onClose: () => closed = true),
+      );
+      await tester.pumpAndSettle();
+      final compactTop = sheetTop(tester);
+      await slowDrag(
+        tester,
+        find.byKey(const ValueKey('event-detail-handle')),
+        -500,
+      );
+      final tabTop = tester.getTopLeft(find.text('APERÇU')).dy;
+
+      // Up: the sheet is full, so the content scrolls.
+      await slowDrag(tester, content(), -40, steps: 8);
+      expect(sheetTop(tester), moreOrLessEquals(0, epsilon: 1));
+      expect(tester.getTopLeft(find.text('APERÇU')).dy, lessThan(tabTop));
+
+      // Down: the content scrolls back to its top, then the sheet follows,
+      // in the same drag.
+      await slowDrag(tester, content(), 400);
+      expect(
+        tester.getTopLeft(find.text('APERÇU')).dy,
+        greaterThan(tabTop),
+        reason: 'the sheet moved down with the content at its top',
+      );
+      expect(sheetTop(tester), moreOrLessEquals(compactTop, epsilon: 1));
+      expect(closed, isFalse);
+    });
   });
 
   testWidgets('dragging down closes the sheet', (tester) async {
