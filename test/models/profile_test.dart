@@ -76,12 +76,14 @@ void main() {
     });
 
     test('fromJson tolerates the row the sign-up trigger creates', () {
-      // Only id and the names are known at that point, and the username and
-      // birth date are null until onboarding writes them.
+      // Only id and the names are known at that point (created_at comes from
+      // the column default), and the username and birth date are null until
+      // onboarding writes them.
       final profile = Profile.fromJson({
         'id': 'p-2',
         'name': 'Alex',
         'surname': '',
+        'created_at': '2026-10-19T09:00:00.000Z',
       });
 
       expect(profile.id, 'p-2');
@@ -91,7 +93,6 @@ void main() {
       expect(profile.city, isNull);
       expect(profile.privateAccount, isFalse);
       expect(profile.onboardingCompleted, isFalse);
-      expect(profile.createdAt, isNull);
     });
   });
 }

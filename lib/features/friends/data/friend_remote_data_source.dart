@@ -26,7 +26,7 @@ class FriendRemoteDataSource {
     required String excludeId,
     required int limit,
   }) async {
-    final rows = await client.profile
+    final rows = await client.profiles
         .select()
         .or(query.orFilter)
         .neq(row.Profile.c_id, excludeId)
@@ -40,7 +40,7 @@ class FriendRemoteDataSource {
   /// instead of issuing a query with an invalid `in` filter.
   Future<List<row.Profile>> fetchProfilesByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
-    final rows = await client.profile.select().inFilter(row.Profile.c_id, ids);
+    final rows = await client.profiles.select().inFilter(row.Profile.c_id, ids);
     return row.Profile.converter(rows);
   }
 

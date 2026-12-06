@@ -9,7 +9,7 @@ class FriendMapper {
   const FriendMapper();
 
   Person toPerson(row.Profile source) => Person(
-    id: source.id ?? '',
+    id: source.id,
     username: source.username?.trim() ?? '',
     name: source.name,
     surname: source.surname,
@@ -19,7 +19,7 @@ class FriendMapper {
   /// `user_id_1` sent the request, `user_id_2` received it. Anything but
   /// `accepted` is treated as still pending.
   Friendship toFriendship(friend.Friend source) => Friendship(
-    id: source.id ?? '',
+    id: source.id,
     requesterId: source.userId1,
     addresseeId: source.userId2,
     status: source.status == 'accepted'

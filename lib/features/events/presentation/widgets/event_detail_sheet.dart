@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart' show Drag;
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,10 +8,13 @@ import '../../../../core/theme/custom_colors.dart';
 import '../../../../core/theme/custom_text_styles.dart';
 import '../../../../core/widgets/avatar_row.dart';
 import '../../../../core/widgets/loading_dots.dart';
+import '../../domain/address_search.dart';
 import '../../domain/event.dart';
 import '../../domain/event_guest.dart';
+import '../event_controller.dart';
 import '../event_formatters.dart';
 import '../event_guest_controller.dart';
+import 'event_form_fields.dart';
 
 /// The tabs of the event detail sheet, in display order.
 enum _DetailTab { overview, guests, chat, bring, photos }
@@ -36,18 +41,26 @@ extension on _DetailTab {
 ///
 /// Non-modal: it is placed in the map page's `Stack`, above the map, header and
 /// create-event button, so the map remains interactive behind it. It starts
-/// compact (title, date, RSVP counts and the action bar); dragging its handle
-/// expands it to fill the page body, while the detail content scrolls on its
-/// own without resizing the sheet.
+/// compact (title, date and the RSVP buttons, which show the answer counts).
+///
+/// The whole sheet can be dragged, like the Google Maps place sheet: dragging
+/// up grows it to fill the page body before the content scrolls, and dragging
+/// down scrolls the content back to its top before shrinking or closing the
+/// sheet. A flick moves it on to the next size.
 class EventDetailSheet extends StatefulWidget {
   const EventDetailSheet({
     super.key,
     required this.event,
     required this.onClose,
+    this.currentUserId,
   });
 
   /// The event whose details are shown.
   final Event event;
+
+  /// The signed-in user, or `null` when unknown. The event's organiser cannot
+  /// answer the RSVP: they are counted as coming.
+  final String? currentUserId;
 
   /// Closes the sheet; the map clears its selected event.
   final VoidCallback onClose;
@@ -66,10 +79,31 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   static const double _compactSize = EventDetailSheet.compactSize;
   static const double _expandedSize = 1;
 
+  /// Sizes the sheet rests at, smallest first. Releasing below the first one
+  /// closes the sheet.
+  static const List<double> _snapSizes = [_compactSize, _expandedSize];
+
+  /// Release speed, in logical pixels per second, above which a drag counts as
+  /// a flick: the sheet moves on to the next snap size in the flick's
+  /// direction, however short the drag was.
+  static const double _flingVelocity = 500;
+
+  /// How far past a snap size the sheet must be before a flick treats that
+  /// size as already left behind.
+  static const double _snapTolerance = 0.02;
+
+  /// Critically damped, so a released sheet settles without bouncing.
+  static final SpringDescription _settleSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 500, ratio: 1);
+
   late final AnimationController _sheetAnimation;
 
-  /// Scrolls only the panel content; it never resizes the sheet.
-  final ScrollController _contentController = ScrollController();
+  /// Scrolls the panel content, handing drags to the sheet first; see
+  /// [_SheetScrollPosition].
+  late final ScrollController _contentController = _SheetScrollController(this);
+
+  /// Height the sheet sizes against, from the last layout.
+  double _availableHeight = 0;
 
   _DetailTab _activeTab = _DetailTab.overview;
 
@@ -112,37 +146,153 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     }
   }
 
-  /// Resizes the sheet while the drag handle is being dragged.
-  ///
-  /// Content scrolling does not touch the sheet: only this handle calls into
-  /// the animation controller.
-  void _onHandleDragUpdate(DragUpdateDetails details, double availableHeight) {
-    if (availableHeight <= 0) return;
-    final next = _sheetAnimation.value - details.delta.dy / availableHeight;
-    _sheetAnimation.value = next.clamp(_minSize, _expandedSize);
+  /// True when the sheet fills the page body, so drags scroll the content.
+  bool get _isExpanded => _sheetAnimation.value >= _expandedSize - 0.001;
+
+  /// Stops a settle in progress so a new drag takes over from where it is.
+  void _stopSheet() => _sheetAnimation.stop();
+
+  /// Moves the sheet with the finger by [delta] logical pixels (positive is
+  /// down) and returns the part it could not absorb, having hit its full or
+  /// smallest size.
+  double _dragSheetBy(double delta) {
+    if (_availableHeight <= 0 || _isDismissing) return delta;
+    final current = _sheetAnimation.value;
+    final next = (current - delta / _availableHeight).clamp(
+      _minSize,
+      _expandedSize,
+    );
+    _sheetAnimation.value = next;
+    return delta - (current - next) * _availableHeight;
   }
 
-  void _onHandleDragEnd(DragEndDetails details) {
+  /// Settles the sheet once a drag on it is released, given the finger's
+  /// downward [velocity] in logical pixels per second.
+  ///
+  /// A flick moves to the next snap size in its direction, like the Google
+  /// Maps place sheet, so the sheet can be thrown open without dragging it
+  /// past halfway. A slow release snaps to the nearest size instead.
+  ///
+  /// The sheet then springs to that size starting at the finger's release
+  /// speed, so a throw keeps its momentum instead of restarting from rest.
+  void _settleSheet(double velocity) {
     if (_isDismissing) return;
 
-    final size = _sheetAnimation.value;
-    final velocity = details.velocity.pixelsPerSecond.dy;
-    final closeThreshold = (_minSize + _compactSize) / 2;
-
-    if (size < closeThreshold ||
-        (velocity > 600 && size < _compactSize + 0.06)) {
+    final target = _releaseTarget(_sheetAnimation.value, velocity);
+    if (target == null) {
       _dismiss();
       return;
     }
 
-    final target = size < (_compactSize + _expandedSize) / 2
-        ? _compactSize
-        : _expandedSize;
-    _sheetAnimation.animateTo(
-      target,
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
+    // Downward pixels per second → sheet-size fractions per second, growing
+    // upward like the size does.
+    final sizeVelocity = _availableHeight > 0
+        ? -velocity / _availableHeight
+        : 0.0;
+    _sheetAnimation.animateWith(
+      SpringSimulation(
+        _settleSpring,
+        _sheetAnimation.value,
+        target,
+        sizeVelocity,
+      ),
     );
+  }
+
+  /// The snap size the sheet should settle at after a release at [size] with
+  /// a downward [velocity] in pixels per second, or `null` to close it.
+  double? _releaseTarget(double size, double velocity) {
+    if (velocity < -_flingVelocity) {
+      for (final snap in _snapSizes) {
+        if (snap > size + _snapTolerance) return snap;
+      }
+      return _snapSizes.last;
+    }
+
+    if (velocity > _flingVelocity) {
+      for (final snap in _snapSizes.reversed) {
+        if (snap < size - _snapTolerance) return snap;
+      }
+      return null;
+    }
+
+    final closeThreshold = (_minSize + _snapSizes.first) / 2;
+    if (size < closeThreshold) return null;
+
+    var nearest = _snapSizes.first;
+    for (final snap in _snapSizes) {
+      if ((snap - size).abs() < (nearest - size).abs()) nearest = snap;
+    }
+    return nearest;
+  }
+
+  /// Runs an edit through [EventController], explaining a failure in a snack
+  /// bar. The sheet picks the updated event up from the controller.
+  Future<void> _save(
+    Future<Event?> Function(EventController events) write,
+  ) async {
+    final events = context.read<EventController>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final updated = await write(events);
+    if (!mounted || updated != null) return;
+    messenger?.showSnackBar(
+      SnackBar(content: Text(events.error ?? 'La modification a échoué.')),
+    );
+  }
+
+  /// Asks for the « À propos » text.
+  Future<void> _editDescription(Event event) async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => _DescriptionEditor(initialValue: event.description),
+    );
+    if (text == null || text == event.description || !mounted) return;
+    await _save((events) => events.update(event.id, description: text));
+  }
+
+  /// Asks for a new place, picked from the geocoder so the pin can move.
+  Future<void> _editLocation(Event event) async {
+    final picked = await showDialog<AddressSuggestion>(
+      context: context,
+      builder: (_) => _LocationEditor(initialValue: event.location),
+    );
+    if (picked == null || !mounted) return;
+    await _save(
+      (events) => events.update(
+        event.id,
+        location: picked.placeName,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+      ),
+    );
+  }
+
+  /// Asks for a new date, then a new time.
+  Future<void> _editSchedule(Event event) async {
+    final current = event.scheduledAt;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final day = DateUtils.dateOnly(current);
+    final date = await showDatePicker(
+      context: context,
+      initialDate: day,
+      // A past event keeps its own date pickable.
+      firstDate: day.isBefore(today) ? day : today,
+      lastDate: today.add(const Duration(days: 365 * 5)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+    );
+    if (time == null || !mounted) return;
+    final scheduledAt = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    await _save((events) => events.update(event.id, scheduledAt: scheduledAt));
   }
 
   void _dismiss() {
@@ -159,13 +309,23 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     final colors = context.colors;
     final textStyles = context.textStyles;
     final guestController = context.watch<EventGuestController>();
-    final event = widget.event;
+    // The freshest copy, so an edit (or a realtime update) shows at once.
+    final event =
+        context.select<EventController?, Event?>(
+          (events) => events?.events
+              .where((candidate) => candidate.id == widget.event.id)
+              .firstOrNull,
+        ) ??
+        widget.event;
     final accent = eventColorFromHex(event.color, colors.accentColor);
     final isUpcoming = eventIsUpcoming(event.scheduledAt);
+    final isOrganizer =
+        widget.currentUserId != null && widget.currentUserId == event.ownerId;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
+        _availableHeight = availableHeight;
         return AnimatedBuilder(
           animation: _sheetAnimation,
           builder: (context, _) {
@@ -193,16 +353,17 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                   ),
                   child: Column(
                     children: [
-                      // Only this handle resizes the sheet. The list below
-                      // scrolls independently, so reading the details never
-                      // drags the whole window up or down.
+                      // The handle sits above the scrolling content, so it
+                      // drives the sheet itself; the content hands its drags
+                      // over through [_SheetScrollPosition].
                       GestureDetector(
                         key: const ValueKey('event-detail-handle'),
                         behavior: HitTestBehavior.opaque,
-                        onVerticalDragStart: (_) => _sheetAnimation.stop(),
+                        onVerticalDragStart: (_) => _stopSheet(),
                         onVerticalDragUpdate: (details) =>
-                            _onHandleDragUpdate(details, availableHeight),
-                        onVerticalDragEnd: _onHandleDragEnd,
+                            _dragSheetBy(details.delta.dy),
+                        onVerticalDragEnd: (details) =>
+                            _settleSheet(details.velocity.pixelsPerSecond.dy),
                         child: const SizedBox(
                           width: double.infinity,
                           child: _DragHandle(),
@@ -212,19 +373,16 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                         child: ListView(
                           key: const ValueKey('event-detail-scroll'),
                           controller: _contentController,
+                          // Always scrollable, so short content still takes
+                          // the drags that move the sheet. Clamping, so the
+                          // content never bounces while the sheet moves.
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: ClampingScrollPhysics(),
+                          ),
                           padding: EdgeInsets.zero,
                           children: [
-                            // The whole header area above the tab menu is a
-                            // drag surface: title, date, organiser and RSVP
-                            // counts all move the sheet rather than scrolling.
-                            GestureDetector(
+                            KeyedSubtree(
                               key: const ValueKey('event-detail-header'),
-                              behavior: HitTestBehavior.opaque,
-                              onVerticalDragStart: (_) =>
-                                  _sheetAnimation.stop(),
-                              onVerticalDragUpdate: (details) =>
-                                  _onHandleDragUpdate(details, availableHeight),
-                              onVerticalDragEnd: _onHandleDragEnd,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -235,9 +393,13 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                                     organizer: guestController.organizer,
                                     onClose: widget.onClose,
                                   ),
-                                  _RsvpChips(
+                                  _RsvpButtons(
                                     attending: guestController.attending,
                                     declined: guestController.declined,
+                                    // The organiser is always coming, so
+                                    // they have nothing to answer.
+                                    onAttend: isOrganizer ? null : () {},
+                                    onDecline: isOrganizer ? null : () {},
                                   ),
                                 ],
                               ),
@@ -251,6 +413,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                               child: _buildTab(
                                 guestController,
+                                event: event,
+                                isOrganizer: isOrganizer,
                                 accent: accent,
                                 colors: colors,
                                 textStyles: textStyles,
@@ -260,7 +424,6 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                           ],
                         ),
                       ),
-                      _RsvpActionBar(onAttend: () {}, onDecline: () {}),
                     ],
                   ),
                 ),
@@ -274,16 +437,27 @@ class _EventDetailSheetState extends State<EventDetailSheet>
 
   Widget _buildTab(
     EventGuestController controller, {
+    required Event event,
+    required bool isOrganizer,
     required Color accent,
     required CustomColors colors,
     required CustomTextStyles textStyles,
   }) {
     return switch (_activeTab) {
       _DetailTab.overview => _OverviewTab(
-        event: widget.event,
+        event: event,
         accent: accent,
         colors: colors,
         textStyles: textStyles,
+        // Only the organiser may change their event (the `event_update_own`
+        // policy enforces it too).
+        onEditDescription: isOrganizer ? () => _editDescription(event) : null,
+        onEditLocation: isOrganizer ? () => _editLocation(event) : null,
+        onEditSchedule: isOrganizer ? () => _editSchedule(event) : null,
+        onSetPublic: isOrganizer
+            ? (isPublic) =>
+                  _save((events) => events.update(event.id, isPublic: isPublic))
+            : null,
       ),
       _DetailTab.guests => _GuestsTab(
         controller: controller,
@@ -513,12 +687,23 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-/// Two RSVP count pills backed by the real invitation rows.
-class _RsvpChips extends StatelessWidget {
-  const _RsvpChips({required this.attending, required this.declined});
+/// The two RSVP answers, each a button showing how many guests gave it.
+///
+/// Tapping one is how the signed-in user answers; a `null` callback (the
+/// organiser's view) leaves the counts showing but not tappable. The
+/// callbacks are no-ops for now: the RSVP write is not wired yet.
+class _RsvpButtons extends StatelessWidget {
+  const _RsvpButtons({
+    required this.attending,
+    required this.declined,
+    required this.onAttend,
+    required this.onDecline,
+  });
 
   final int attending;
   final int declined;
+  final VoidCallback? onAttend;
+  final VoidCallback? onDecline;
 
   @override
   Widget build(BuildContext context) {
@@ -529,18 +714,24 @@ class _RsvpChips extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: _RsvpChip(
+            child: _RsvpButton(
+              key: const ValueKey('rsvp-attend'),
+              icon: Icons.check,
               count: attending,
-              label: 'présents',
+              label: attending == 1 ? 'présent' : 'présents',
               color: colors.successColor,
+              onTap: onAttend,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
-            child: _RsvpChip(
+            child: _RsvpButton(
+              key: const ValueKey('rsvp-decline'),
+              icon: Icons.close,
               count: declined,
-              label: 'absents',
+              label: declined == 1 ? 'absent' : 'absents',
               color: colors.dangerColor,
+              onTap: onDecline,
             ),
           ),
         ],
@@ -549,51 +740,79 @@ class _RsvpChips extends StatelessWidget {
   }
 }
 
-class _RsvpChip extends StatelessWidget {
-  const _RsvpChip({
+class _RsvpButton extends StatelessWidget {
+  const _RsvpButton({
+    super.key,
+    required this.icon,
     required this.count,
     required this.label,
     required this.color,
+    required this.onTap,
   });
 
+  final IconData icon;
   final int count;
   final String label;
   final Color color;
 
+  /// `null` shows the count without the button look.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final textStyles = context.textStyles;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.11),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
+    final enabled = onTap != null;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(999),
+      side: BorderSide(
+        color: enabled ? color : color.withValues(alpha: 0.45),
+        width: enabled ? 1.5 : 1,
       ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '$count',
-              style: textStyles.labelStyle.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
+    );
+
+    return Semantics(
+      button: enabled,
+      child: Material(
+        color: color.withValues(alpha: enabled ? 0.16 : 0.08),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: color.withValues(alpha: 0.24),
+          highlightColor: color.withValues(alpha: 0.12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$count',
+                          style: textStyles.actionStyle.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' $label',
+                          style: textStyles.actionStyle.copyWith(color: color),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            TextSpan(
-              text: ' $label',
-              style: textStyles.legendStyle.copyWith(
-                color: color.withValues(alpha: 0.9),
-              ),
-            ),
-          ],
+          ),
         ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
       ),
     );
   }
@@ -683,12 +902,23 @@ class _OverviewTab extends StatelessWidget {
     required this.accent,
     required this.colors,
     required this.textStyles,
+    this.onEditDescription,
+    this.onEditLocation,
+    this.onEditSchedule,
+    this.onSetPublic,
   });
 
   final Event event;
   final Color accent;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+
+  /// Edit actions, set only for the organiser; `null` leaves a section
+  /// read-only.
+  final VoidCallback? onEditDescription;
+  final VoidCallback? onEditLocation;
+  final VoidCallback? onEditSchedule;
+  final ValueChanged<bool>? onSetPublic;
 
   @override
   Widget build(BuildContext context) {
@@ -698,24 +928,35 @@ class _OverviewTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _HeroCard(event: event, accent: accent, colors: colors),
-        const SizedBox(height: 14),
         _SectionCard(
+          key: const ValueKey('event-edit-description'),
           label: 'À PROPOS',
           colors: colors,
           textStyles: textStyles,
-          child: Text(
-            'Aucune description pour cet événement.',
-            style: textStyles.bodyTextStyle.copyWith(
-              color: colors.secondaryTextColor,
-            ),
-          ),
+          onTap: onEditDescription,
+          child: event.description.trim().isEmpty
+              ? Text(
+                  onEditDescription == null
+                      ? 'Aucune description pour cet événement.'
+                      : 'Ajoutez une description pour vos invités.',
+                  style: textStyles.bodyTextStyle.copyWith(
+                    color: colors.secondaryTextColor,
+                  ),
+                )
+              : Text(
+                  event.description,
+                  style: textStyles.bodyTextStyle.copyWith(
+                    color: colors.primaryTextColor,
+                  ),
+                ),
         ),
         const SizedBox(height: 12),
         _SectionCard(
+          key: const ValueKey('event-edit-location'),
           label: 'LIEU',
           colors: colors,
           textStyles: textStyles,
+          onTap: onEditLocation,
           child: Row(
             children: [
               Icon(Icons.place_outlined, size: 18, color: accent),
@@ -739,19 +980,44 @@ class _OverviewTab extends StatelessWidget {
           child: Column(
             children: [
               _DetailRow(
+                key: const ValueKey('event-edit-when'),
                 icon: Icons.schedule_outlined,
                 label: 'Quand',
                 value: formatEventLongDate(event.scheduledAt),
                 colors: colors,
                 textStyles: textStyles,
+                onTap: onEditSchedule,
+                trailing: onEditSchedule == null
+                    ? null
+                    : Icon(
+                        Icons.edit_outlined,
+                        size: 16,
+                        color: colors.secondaryTextColor,
+                      ),
               ),
               const SizedBox(height: 10),
               _DetailRow(
+                key: const ValueKey('event-edit-visibility'),
                 icon: event.isPublic ? Icons.public : Icons.lock_outline,
                 label: 'Visibilité',
                 value: event.isPublic ? 'Public' : 'Privé',
                 colors: colors,
                 textStyles: textStyles,
+                onTap: onSetPublic == null
+                    ? null
+                    : () => onSetPublic!(!event.isPublic),
+                trailing: onSetPublic == null
+                    ? null
+                    : SizedBox(
+                        height: 24,
+                        child: Switch(
+                          value: event.isPublic,
+                          onChanged: onSetPublic,
+                          activeThumbColor: accent,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
               ),
               if (hasCreatedAt) ...[
                 const SizedBox(height: 10),
@@ -771,94 +1037,85 @@ class _OverviewTab extends StatelessWidget {
   }
 }
 
-/// Colour-tinted banner that stands in for a hero photo until events carry one.
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
-    required this.event,
-    required this.accent,
-    required this.colors,
-  });
-
-  final Event event;
-  final Color accent;
-  final CustomColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 148,
-      width: double.infinity,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.borderColor),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            accent.withValues(alpha: 0.55),
-            colors.secondarySurfaceColor,
-          ],
-        ),
-      ),
-      child: Text(
-        event.emojiIcon.isEmpty ? '📅' : event.emojiIcon,
-        style: const TextStyle(fontSize: 56, height: 1.2),
-      ),
-    );
-  }
-}
-
 /// Rounded card with a small uppercase label above its content.
+///
+/// With [onTap] the whole card is tappable and shows a pencil next to its
+/// label.
 class _SectionCard extends StatelessWidget {
   const _SectionCard({
+    super.key,
     required this.label,
     required this.child,
     required this.colors,
     required this.textStyles,
+    this.onTap,
   });
 
   final String label;
   final Widget child;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.secondarySurfaceColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.borderColor),
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: colors.secondarySurfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: colors.borderColor),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: textStyles.legendStyle.copyWith(
-              color: colors.secondaryTextColor,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1,
-            ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: textStyles.legendStyle.copyWith(
+                        color: colors.secondaryTextColor,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: colors.secondaryTextColor,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              child,
+            ],
           ),
-          const SizedBox(height: 8),
-          child,
-        ],
+        ),
       ),
     );
   }
 }
 
+/// One labelled value of the « DÉTAILS » card; tappable when [onTap] is set,
+/// with an optional [trailing] control.
 class _DetailRow extends StatelessWidget {
   const _DetailRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.colors,
     required this.textStyles,
+    this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
@@ -866,10 +1123,12 @@ class _DetailRow extends StatelessWidget {
   final String value;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+  final VoidCallback? onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 18, color: colors.secondaryTextColor),
@@ -891,7 +1150,17 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
+    );
+    if (onTap == null) return row;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: row,
+      ),
     );
   }
 }
@@ -929,32 +1198,59 @@ class _GuestsTab extends StatelessWidget {
       );
     }
 
-    if (controller.guests.isEmpty) {
-      return _InlineMessage(
-        icon: Icons.group_outlined,
-        message: 'Les invitations apparaîtront ici.',
-        color: colors.secondaryTextColor,
-        colors: colors,
-        textStyles: textStyles,
-      );
-    }
-
-    final guests = [...controller.guests]
-      ..sort((a, b) {
-        int rank(bool? accepted) => switch (accepted) {
-          true => 0,
-          null => 1,
-          false => 2,
-        };
-        return rank(a.accepted).compareTo(rank(b.accepted));
-      });
+    final organizer = controller.organizer;
+    final guests =
+        [
+          for (final guest in controller.guests)
+            if (guest.person.id != organizer?.id) guest,
+        ]..sort((a, b) {
+          int rank(bool? accepted) => switch (accepted) {
+            true => 0,
+            null => 1,
+            false => 2,
+          };
+          return rank(a.accepted).compareTo(rank(b.accepted));
+        });
 
     return Column(
       children: [
-        for (final guest in guests) ...[
-          _GuestRow(guest: guest, colors: colors, textStyles: textStyles),
+        // The organiser is coming, and counted in « présents ».
+        if (organizer != null) ...[
+          _GuestRow(
+            person: organizer,
+            label: 'Organisateur',
+            color: accent,
+            colors: colors,
+            textStyles: textStyles,
+          ),
           const SizedBox(height: 8),
         ],
+        for (final guest in guests) ...[
+          _GuestRow(
+            person: guest.person,
+            label: switch (guest.accepted) {
+              true => 'Présent',
+              null => 'En attente',
+              false => 'Absent',
+            },
+            color: switch (guest.accepted) {
+              true => colors.successColor,
+              null => colors.warningColor,
+              false => colors.dangerColor,
+            },
+            colors: colors,
+            textStyles: textStyles,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (guests.isEmpty)
+          _InlineMessage(
+            icon: Icons.group_outlined,
+            message: 'Les invitations apparaîtront ici.',
+            color: colors.secondaryTextColor,
+            colors: colors,
+            textStyles: textStyles,
+          ),
       ],
     );
   }
@@ -962,23 +1258,23 @@ class _GuestsTab extends StatelessWidget {
 
 class _GuestRow extends StatelessWidget {
   const _GuestRow({
-    required this.guest,
+    required this.person,
+    required this.label,
+    required this.color,
     required this.colors,
     required this.textStyles,
   });
 
-  final EventGuest guest;
+  final EventPerson person;
+
+  /// Status pill text and colour, e.g. `Présent` in green.
+  final String label;
+  final Color color;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (guest.accepted) {
-      true => ('Présent', colors.successColor),
-      null => ('En attente', colors.warningColor),
-      false => ('Absent', colors.dangerColor),
-    };
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -989,8 +1285,8 @@ class _GuestRow extends StatelessWidget {
       child: Row(
         children: [
           Avatar(
-            name: guest.person.displayName,
-            index: guest.person.id.hashCode,
+            name: person.displayName,
+            index: person.id.hashCode,
             ringColor: colors.secondarySurfaceColor,
             size: 38,
           ),
@@ -1000,7 +1296,7 @@ class _GuestRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  guest.person.displayName,
+                  person.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textStyles.subTitleStyle.copyWith(
@@ -1008,10 +1304,10 @@ class _GuestRow extends StatelessWidget {
                     fontSize: 14,
                   ),
                 ),
-                if (guest.person.username.isNotEmpty) ...[
+                if (person.username.isNotEmpty) ...[
                   const SizedBox(height: 1),
                   Text(
-                    '@${guest.person.username}',
+                    '@${person.username}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textStyles.labelStyle.copyWith(
@@ -1137,72 +1433,221 @@ class _EmptyTab extends StatelessWidget {
   }
 }
 
-/// Sticky bottom RSVP bar.
+/// Dialog asking the organiser for their event's « À propos » text.
 ///
-/// The callbacks are no-ops for now: there is no signed-in user or RSVP write
-/// wired yet, but the controls are present so the layout is complete.
-class _RsvpActionBar extends StatelessWidget {
-  const _RsvpActionBar({required this.onAttend, required this.onDecline});
+/// Pops with the trimmed text (empty clears it), or `null` when cancelled.
+class _DescriptionEditor extends StatefulWidget {
+  const _DescriptionEditor({required this.initialValue});
 
-  final VoidCallback onAttend;
-  final VoidCallback onDecline;
+  final String initialValue;
+
+  @override
+  State<_DescriptionEditor> createState() => _DescriptionEditorState();
+}
+
+class _DescriptionEditorState extends State<_DescriptionEditor> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: colors.borderColor)),
-        color: colors.cardColor,
+    return AlertDialog(
+      backgroundColor: colors.cardColor,
+      title: Text(
+        'À propos',
+        style: textStyles.subTitleStyle.copyWith(
+          color: colors.primaryTextColor,
+        ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        child: Row(
+      content: SizedBox(
+        width: 380,
+        child: TextField(
+          key: const ValueKey('event-description-field'),
+          controller: _text,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 8,
+          maxLength: 1000,
+          textCapitalization: TextCapitalization.sentences,
+          style: textStyles.bodyTextStyle.copyWith(
+            color: colors.primaryTextColor,
+          ),
+          decoration: eventInputDecoration(
+            colors,
+            'Programme, dress code, ce qu’il faut savoir…',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          key: const ValueKey('event-description-save'),
+          onPressed: () => Navigator.pop(context, _text.text.trim()),
+          style: FilledButton.styleFrom(backgroundColor: colors.accentColor),
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dialog asking the organiser for their event's new place.
+///
+/// Pops with the geocoded suggestion picked from the list, so the pin moves
+/// with it; free text alone cannot be saved.
+class _LocationEditor extends StatefulWidget {
+  const _LocationEditor({required this.initialValue});
+
+  final String initialValue;
+
+  @override
+  State<_LocationEditor> createState() => _LocationEditorState();
+}
+
+class _LocationEditorState extends State<_LocationEditor> {
+  AddressSuggestion? _picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+
+    return AlertDialog(
+      backgroundColor: colors.cardColor,
+      title: Text(
+        'Modifier le lieu',
+        style: textStyles.subTitleStyle.copyWith(
+          color: colors.primaryTextColor,
+        ),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('rsvp-attend'),
-                onPressed: onAttend,
-                icon: const Icon(Icons.check, size: 18),
-                label: Text(
-                  'Je viens',
-                  style: textStyles.actionStyle.copyWith(color: Colors.white),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.successColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
+            AddressField(
+              service: context.read<AddressSearch>(),
+              initialValue: widget.initialValue,
+              colors: colors,
+              textStyles: textStyles,
+              onChanged: (_) {
+                if (_picked != null) setState(() => _picked = null);
+              },
+              onSuggestionSelected: (suggestion) =>
+                  setState(() => _picked = suggestion),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('rsvp-decline'),
-                onPressed: onDecline,
-                icon: const Icon(Icons.close, size: 18),
-                label: Text(
-                  'Absent',
-                  style: textStyles.actionStyle.copyWith(color: Colors.white),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.dangerColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
+            const SizedBox(height: 8),
+            Text(
+              'Choisissez une adresse dans la liste pour déplacer l’épingle.',
+              style: textStyles.labelStyle.copyWith(
+                color: colors.secondaryTextColor,
               ),
             ),
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          key: const ValueKey('event-location-save'),
+          onPressed: _picked == null
+              ? null
+              : () => Navigator.pop(context, _picked),
+          style: FilledButton.styleFrom(backgroundColor: colors.accentColor),
+          child: const Text('Enregistrer'),
+        ),
+      ],
     );
+  }
+}
+
+/// Content scroll controller whose drags move the sheet before the content.
+class _SheetScrollController extends ScrollController {
+  _SheetScrollController(this._sheet);
+
+  final _EventDetailSheetState _sheet;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _SheetScrollPosition(
+    _sheet,
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+  );
+}
+
+/// Shares one drag between the sheet and its content.
+///
+/// Dragging up grows the sheet until it fills the page, then scrolls the
+/// content. Dragging down scrolls the content back to its top, then shrinks
+/// the sheet. A release after the sheet moved settles the sheet, with the
+/// release velocity, instead of flinging the content.
+class _SheetScrollPosition extends ScrollPositionWithSingleContext {
+  _SheetScrollPosition(
+    this._sheet, {
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+  });
+
+  final _EventDetailSheetState _sheet;
+
+  /// True once the current drag has moved the sheet.
+  bool _movedSheet = false;
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
+    _sheet._stopSheet();
+    _movedSheet = false;
+    return super.drag(details, dragCancelCallback);
+  }
+
+  @override
+  void applyUserOffset(double delta) {
+    // [delta] is positive while the finger moves down.
+    final grows = delta < 0 && !_sheet._isExpanded;
+    final shrinks = delta > 0 && pixels <= minScrollExtent;
+    if (!grows && !shrinks) {
+      super.applyUserOffset(delta);
+      return;
+    }
+    _movedSheet = true;
+    final rest = _sheet._dragSheetBy(delta);
+    if (rest != 0) super.applyUserOffset(rest);
+  }
+
+  @override
+  void goBallistic(double velocity) {
+    // Also called after layout changes, e.g. while the sheet animates; only a
+    // release that moved the sheet settles it.
+    if (!_movedSheet) {
+      super.goBallistic(velocity);
+      return;
+    }
+    _movedSheet = false;
+    // A scroll velocity is positive while the finger moves up.
+    _sheet._settleSheet(-velocity);
+    super.goBallistic(0);
   }
 }

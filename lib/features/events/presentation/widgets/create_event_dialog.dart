@@ -7,6 +7,7 @@ import '../../../../core/theme/custom_text_styles.dart';
 import '../../domain/address_search.dart';
 import '../../domain/event.dart';
 import '../event_controller.dart';
+import 'event_form_fields.dart';
 
 /// Opens the create-event window floating over the current screen.
 ///
@@ -27,11 +28,13 @@ Future<Event?> showCreateEventDialog(
 
 /// Floating, rounded create-event form shown over the map.
 ///
-/// The form starts blank and every field is required: submitting validates
-/// them inline and, when complete, inserts the event through [EventController]
-/// and pops with the created row. Colours and text styles come from the
-/// [CustomColors] and [CustomTextStyles] theme extensions, so light and dark
-/// mode are handled by the active theme with no branching here.
+/// The form starts blank apart from the icon, which defaults to
+/// [defaultEventEmoji] so the organiser never has to pick one. Name, date and
+/// place are required: submitting validates them inline and, when complete,
+/// inserts the event through [EventController] and pops with the created row.
+/// Colours and text styles come from the [CustomColors] and [CustomTextStyles]
+/// theme extensions, so light and dark mode are handled by the active theme
+/// with no branching here.
 class CreateEventDialog extends StatefulWidget {
   const CreateEventDialog({super.key, this.addressService});
 
@@ -51,8 +54,9 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   AddressSearch get _addressService =>
       widget.addressService ?? context.read<AddressSearch>();
 
-  /// Selected event icon; empty means none chosen yet.
-  String _emoji = '';
+  /// Selected event icon. Starts at [defaultEventEmoji]; the organiser can
+  /// pick another here or change it later.
+  String _emoji = defaultEventEmoji;
 
   /// Address chosen from the autocomplete (or typed freely).
   String _location = '';
@@ -76,7 +80,6 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   String? _nameError;
   String? _dateError;
   String? _locationError;
-  String? _emojiError;
 
   /// Message shown when the insert itself fails.
   String? _submitError;
@@ -95,10 +98,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
       builder: (_) => _EmojiPickerSheet(current: _emoji),
     );
     if (picked == null) return;
-    setState(() {
-      _emoji = picked;
-      _emojiError = null;
-    });
+    setState(() => _emoji = picked);
   }
 
   Future<void> _pickDate() async {
@@ -149,16 +149,14 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
     final nameMissing = name.isEmpty;
     final dateMissing = _scheduledAt == null;
     final locationMissing = location.isEmpty;
-    final emojiMissing = _emoji.isEmpty;
 
     setState(() {
       _nameError = nameMissing ? 'Le nom est requis.' : null;
       _dateError = dateMissing ? 'La date et l\'heure sont requises.' : null;
       _locationError = locationMissing ? 'Le lieu est requis.' : null;
-      _emojiError = emojiMissing ? 'Choisissez une icône.' : null;
     });
 
-    if (nameMissing || dateMissing || locationMissing || emojiMissing) return;
+    if (nameMissing || dateMissing || locationMissing) return;
 
     setState(() {
       _isSubmitting = true;
@@ -259,7 +257,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                                     setState(() => _nameError = null);
                                   }
                                 },
-                                decoration: _inputDecoration(
+                                decoration: eventInputDecoration(
                                   colors,
                                   'Apéro des voisins',
                                 ).copyWith(errorText: _nameError),
@@ -270,19 +268,10 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                         const SizedBox(width: 12),
                         // Small square, bottom-aligned with the name input,
                         // holding the event's emoji icon.
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            _EmojiField(
-                              emoji: _emoji,
-                              colors: colors,
-                              onTap: _pickEmoji,
-                            ),
-                            if (_emojiError != null) ...[
-                              const SizedBox(height: 4),
-                              _FieldError(message: _emojiError!),
-                            ],
-                          ],
+                        _EmojiField(
+                          emoji: _emoji,
+                          colors: colors,
+                          onTap: _pickEmoji,
                         ),
                       ],
                     ),
@@ -331,7 +320,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                       colors: colors,
                     ),
                     const SizedBox(height: 6),
-                    _AddressField(
+                    AddressField(
                       service: _addressService,
                       initialValue: _location,
                       colors: colors,
@@ -387,27 +376,6 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
       ),
     );
   }
-}
-
-/// Rounded, filled input decoration shared by the dialog's text fields.
-InputDecoration _inputDecoration(CustomColors colors, String hint) {
-  final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
-    borderSide: BorderSide(color: colors.borderColor, width: 1),
-  );
-
-  return InputDecoration(
-    hintText: hint,
-    hintStyle: TextStyle(color: colors.secondaryTextColor),
-    filled: true,
-    fillColor: colors.secondarySurfaceColor,
-    isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    enabledBorder: border,
-    focusedBorder: border.copyWith(
-      borderSide: BorderSide(color: colors.accentColor, width: 1.5),
-    ),
-  );
 }
 
 /// Fixed header row: title on the left, close button on the right.
@@ -489,139 +457,8 @@ class _FieldError extends StatelessWidget {
   }
 }
 
-/// Address input with live autocomplete backed by an [AddressSearch].
-///
-/// Typing triggers a debounced geocoding lookup; tapping a suggestion fills the
-/// field with its full label. Free text is still allowed if the user does not
-/// pick a suggestion.
-class _AddressField extends StatefulWidget {
-  const _AddressField({
-    required this.initialValue,
-    required this.colors,
-    required this.textStyles,
-    required this.service,
-    required this.onChanged,
-    required this.onSuggestionSelected,
-  });
-
-  final String initialValue;
-
-  /// Geocoder backing the suggestions; owned by the dialog, not this field.
-  final AddressSearch service;
-  final CustomColors colors;
-  final CustomTextStyles textStyles;
-
-  /// Fires on free typing, with just the raw text — no coordinates.
-  final ValueChanged<String> onChanged;
-
-  /// Fires when the user picks a geocoded suggestion, carrying its label and
-  /// coordinates.
-  final ValueChanged<AddressSuggestion> onSuggestionSelected;
-
-  @override
-  State<_AddressField> createState() => _AddressFieldState();
-}
-
-class _AddressFieldState extends State<_AddressField> {
-  /// Incremented per keystroke; a lookup whose token is stale is discarded.
-  int _queryToken = 0;
-
-  Future<List<AddressSuggestion>> _search(String query) async {
-    final token = ++_queryToken;
-
-    // Debounce so a burst of keystrokes issues a single request.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (token != _queryToken) return const [];
-
-    try {
-      return await widget.service.search(query);
-    } on Object {
-      // A failed lookup just shows no suggestions; the user can still type.
-      return const [];
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Autocomplete<AddressSuggestion>(
-      initialValue: TextEditingValue(text: widget.initialValue),
-      optionsBuilder: (value) {
-        final query = value.text.trim();
-        if (query.length < 3) return const <AddressSuggestion>[];
-        return _search(query);
-      },
-      displayStringForOption: (option) => option.placeName,
-      onSelected: (option) {
-        widget.onChanged(option.placeName);
-        widget.onSuggestionSelected(option);
-      },
-      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-        return TextField(
-          controller: controller,
-          focusNode: focusNode,
-          textCapitalization: TextCapitalization.words,
-          style: widget.textStyles.bodyTextStyle.copyWith(
-            color: widget.colors.primaryTextColor,
-          ),
-          decoration: _inputDecoration(
-            widget.colors,
-            'Café de la Gare',
-          ).copyWith(
-            prefixIcon: Icon(
-              Icons.search,
-              size: 18,
-              color: widget.colors.secondaryTextColor,
-            ),
-          ),
-          onChanged: widget.onChanged,
-          onSubmitted: (_) => onFieldSubmitted(),
-        );
-      },
-      optionsViewBuilder: (context, onSelected, options) {
-        return Align(
-          alignment: Alignment.topLeft,
-          child: Material(
-            elevation: 4,
-            color: widget.colors.cardColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: widget.colors.borderColor, width: 1),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 220, maxWidth: 380),
-              child: ListView.builder(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                itemCount: options.length,
-                itemBuilder: (context, index) {
-                  final option = options.elementAt(index);
-                  return InkWell(
-                    onTap: () => onSelected(option),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Text(
-                        option.placeName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: widget.textStyles.bodyTextStyle.copyWith(
-                          color: widget.colors.primaryTextColor,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
+/// Icon a new event starts with, so creating one never requires a pick.
+const String defaultEventEmoji = '🎉';
 
 /// Curated set of event/party emojis offered by the picker.
 ///
@@ -662,7 +499,7 @@ class _EmojiField extends StatelessWidget {
     required this.onTap,
   });
 
-  /// Currently selected emoji, or an empty string for none.
+  /// Currently selected emoji.
   final String emoji;
   final CustomColors colors;
   final VoidCallback onTap;
@@ -684,13 +521,7 @@ class _EmojiField extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: colors.borderColor, width: 1),
           ),
-          child: emoji.isEmpty
-              ? Icon(
-                  Icons.emoji_emotions_outlined,
-                  size: 22,
-                  color: colors.secondaryTextColor,
-                )
-              : Text(emoji, style: const TextStyle(fontSize: 22, height: 1.2)),
+          child: Text(emoji, style: const TextStyle(fontSize: 22, height: 1.2)),
         ),
       ),
     );

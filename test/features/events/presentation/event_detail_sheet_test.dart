@@ -74,6 +74,8 @@ Widget _harness(
   Event event,
   EventGuestController controller, {
   VoidCallback? onClose,
+  String? currentUserId,
+  double height = 700,
 }) {
   return ChangeNotifierProvider<EventGuestController>.value(
     value: controller,
@@ -82,13 +84,14 @@ Widget _harness(
       home: Scaffold(
         body: SizedBox(
           width: 390,
-          height: 700,
+          height: height,
           child: Stack(
             children: [
               Positioned.fill(
                 child: EventDetailSheet(
                   event: event,
                   onClose: onClose ?? () {},
+                  currentUserId: currentUserId,
                 ),
               ),
             ],
@@ -113,11 +116,25 @@ void main() {
     expect(find.text('Rooftop Party'), findsOneWidget);
     expect(find.text('À venir'), findsOneWidget);
     expect(find.textContaining('25 oct.'), findsOneWidget);
-    expect(find.text('Je viens'), findsOneWidget);
-    expect(find.text('Absent'), findsOneWidget);
     expect(find.textContaining('peut-être', findRichText: true), findsNothing);
-    expect(find.byKey(const ValueKey('rsvp-attend')), findsOneWidget);
-    expect(find.byKey(const ValueKey('rsvp-decline')), findsOneWidget);
+    // The answer counts are the RSVP buttons; there is no separate bar.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rsvp-attend')),
+        // The organiser plus the two guests who said yes.
+        matching: find.text('3 présents', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rsvp-decline')),
+        matching: find.text('1 absent', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Je viens'), findsNothing);
+    expect(find.text('Absent'), findsNothing);
     expect(repository.requestedEventIds, ['evt-1']);
   });
 
@@ -184,39 +201,224 @@ void main() {
     expect(after, moreOrLessEquals(0, epsilon: 1));
   });
 
-  testWidgets('scrolling content does not resize the sheet', (tester) async {
-    final controller = EventGuestController(
-      _FakeGuestRepository(book: _book()),
-    );
-    addTearDown(controller.dispose);
+  group('flicking', () {
+    late EventGuestController controller;
+    var closed = false;
 
-    await tester.pumpWidget(_harness(_event(), controller));
-    await tester.pumpAndSettle();
+    Finder panel() => find.byKey(const ValueKey('event-detail-panel'));
+    Finder handle() => find.byKey(const ValueKey('event-detail-handle'));
 
-    final panel = find.byKey(const ValueKey('event-detail-panel'));
-    final content = find.byKey(const ValueKey('event-detail-scroll'));
+    Future<double> pumpCompact(WidgetTester tester) async {
+      closed = false;
+      controller = EventGuestController(_FakeGuestRepository(book: _book()));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _harness(_event(), controller, onClose: () => closed = true),
+      );
+      await tester.pumpAndSettle();
+      return tester.getTopLeft(panel()).dy;
+    }
 
-    // Expand first so the scrolling area is the detail content, not the
-    // compact header.
-    await tester.drag(
-      find.byKey(const ValueKey('event-detail-handle')),
-      const Offset(0, -600),
-    );
-    await tester.pumpAndSettle();
+    testWidgets('a short flick up on the handle expands the sheet', (
+      tester,
+    ) async {
+      await pumpCompact(tester);
 
-    final sheetTop = tester.getTopLeft(panel).dy;
-    final tabTop = tester.getTopLeft(find.text('APERÇU')).dy;
+      await tester.fling(handle(), const Offset(0, -80), 1500);
+      await tester.pumpAndSettle();
 
-    await tester.drag(content, const Offset(0, -40));
-    await tester.pumpAndSettle();
+      expect(tester.getTopLeft(panel()).dy, moreOrLessEquals(0, epsilon: 1));
+    });
 
-    expect(tester.getTopLeft(panel).dy, moreOrLessEquals(sheetTop, epsilon: 1));
-    expect(tester.getTopLeft(find.text('APERÇU')).dy, lessThan(tabTop));
+    testWidgets('a short flick up on the header expands the sheet', (
+      tester,
+    ) async {
+      await pumpCompact(tester);
 
-    await tester.drag(content, const Offset(0, 300));
-    await tester.pumpAndSettle();
+      await tester.fling(
+        find.byKey(const ValueKey('event-detail-header')),
+        const Offset(0, -80),
+        1500,
+      );
+      await tester.pumpAndSettle();
 
-    expect(tester.getTopLeft(panel).dy, moreOrLessEquals(sheetTop, epsilon: 1));
+      expect(tester.getTopLeft(panel()).dy, moreOrLessEquals(0, epsilon: 1));
+    });
+
+    testWidgets('a short slow drag up snaps back to compact', (tester) async {
+      final compactTop = await pumpCompact(tester);
+
+      await tester.timedDrag(
+        handle(),
+        const Offset(0, -80),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getTopLeft(panel()).dy,
+        moreOrLessEquals(compactTop, epsilon: 1),
+      );
+    });
+
+    testWidgets('a short flick down from expanded returns to compact', (
+      tester,
+    ) async {
+      final compactTop = await pumpCompact(tester);
+      await tester.fling(handle(), const Offset(0, -80), 1500);
+      await tester.pumpAndSettle();
+
+      await tester.fling(handle(), const Offset(0, 80), 1500);
+      await tester.pumpAndSettle();
+
+      expect(closed, isFalse);
+      expect(
+        tester.getTopLeft(panel()).dy,
+        moreOrLessEquals(compactTop, epsilon: 1),
+      );
+    });
+
+    testWidgets('a short flick down from compact closes the sheet', (
+      tester,
+    ) async {
+      await pumpCompact(tester);
+
+      // Short enough that a slow release here snaps back instead (see below).
+      await tester.fling(handle(), const Offset(0, 50), 800);
+      await tester.pumpAndSettle();
+
+      expect(closed, isTrue);
+    });
+
+    testWidgets('a short slow drag down from compact snaps back', (
+      tester,
+    ) async {
+      final compactTop = await pumpCompact(tester);
+
+      await tester.timedDrag(
+        handle(),
+        const Offset(0, 50),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+
+      expect(closed, isFalse);
+      expect(
+        tester.getTopLeft(panel()).dy,
+        moreOrLessEquals(compactTop, epsilon: 1),
+      );
+    });
+  });
+
+  group('dragging the content', () {
+    late EventGuestController controller;
+    var closed = false;
+
+    Finder panel() => find.byKey(const ValueKey('event-detail-panel'));
+    Finder content() => find.byKey(const ValueKey('event-detail-scroll'));
+    double sheetTop(WidgetTester tester) => tester.getTopLeft(panel()).dy;
+
+    /// The tab strip: content that, unlike the header, never used to move
+    /// the sheet.
+    Finder tabs() => find.text('APERÇU');
+
+    Future<double> pumpCompact(WidgetTester tester) async {
+      closed = false;
+      controller = EventGuestController(_FakeGuestRepository(book: _book()));
+      addTearDown(controller.dispose);
+      // Tall enough that the compact sheet shows the tab strip.
+      tester.view
+        ..physicalSize = const Size(390, 1200)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _harness(
+          _event(),
+          controller,
+          onClose: () => closed = true,
+          height: 1100,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return sheetTop(tester);
+    }
+
+    /// Drags like a finger does, in many small moves.
+    Future<void> slowDrag(
+      WidgetTester tester,
+      Finder finder,
+      double dy, {
+      int steps = 30,
+    }) async {
+      final gesture = await tester.startGesture(tester.getCenter(finder));
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(Offset(0, dy / steps));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Hold still before lifting, so the release carries no velocity.
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('up expands the sheet', (tester) async {
+      await pumpCompact(tester);
+
+      await slowDrag(tester, tabs(), -800);
+
+      expect(sheetTop(tester), moreOrLessEquals(0, epsilon: 1));
+    });
+
+    testWidgets('a short flick up expands the sheet', (tester) async {
+      await pumpCompact(tester);
+
+      await tester.fling(tabs(), const Offset(0, -80), 1500);
+      await tester.pumpAndSettle();
+
+      expect(sheetTop(tester), moreOrLessEquals(0, epsilon: 1));
+    });
+
+    testWidgets('down from compact closes the sheet', (tester) async {
+      await pumpCompact(tester);
+
+      await slowDrag(tester, tabs(), 300);
+
+      expect(closed, isTrue);
+    });
+
+    testWidgets('scrolls an expanded sheet before moving it', (tester) async {
+      // The usual size, where the expanded content is taller than the sheet.
+      closed = false;
+      controller = EventGuestController(_FakeGuestRepository(book: _book()));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _harness(_event(), controller, onClose: () => closed = true),
+      );
+      await tester.pumpAndSettle();
+      final compactTop = sheetTop(tester);
+      await slowDrag(
+        tester,
+        find.byKey(const ValueKey('event-detail-handle')),
+        -500,
+      );
+      final tabTop = tester.getTopLeft(find.text('APERÇU')).dy;
+
+      // Up: the sheet is full, so the content scrolls.
+      await slowDrag(tester, content(), -40, steps: 8);
+      expect(sheetTop(tester), moreOrLessEquals(0, epsilon: 1));
+      expect(tester.getTopLeft(find.text('APERÇU')).dy, lessThan(tabTop));
+
+      // Down: the content scrolls back to its top, then the sheet follows,
+      // in the same drag.
+      await slowDrag(tester, content(), 400);
+      expect(
+        tester.getTopLeft(find.text('APERÇU')).dy,
+        greaterThan(tabTop),
+        reason: 'the sheet moved down with the content at its top',
+      );
+      expect(sheetTop(tester), moreOrLessEquals(compactTop, epsilon: 1));
+      expect(closed, isFalse);
+    });
   });
 
   testWidgets('dragging down closes the sheet', (tester) async {
@@ -265,8 +467,7 @@ void main() {
     expect(find.text('Marc'), findsOneWidget);
     expect(find.text('Présent'), findsNWidgets(2));
     expect(find.text('En attente'), findsOneWidget);
-    // One guest status pill plus the always-visible RSVP action button.
-    expect(find.text('Absent'), findsNWidgets(2));
+    expect(find.text('Absent'), findsOneWidget);
   });
 
   testWidgets('placeholder tabs render their empty state', (tester) async {
@@ -290,7 +491,7 @@ void main() {
     expect(find.text('Aucune photo'), findsOneWidget);
   });
 
-  testWidgets('RSVP buttons are tappable no-ops', (tester) async {
+  testWidgets('RSVP count buttons are tappable no-ops', (tester) async {
     final repository = _FakeGuestRepository(book: _book());
     final controller = EventGuestController(repository);
     addTearDown(controller.dispose);
@@ -306,8 +507,96 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(controller.attending, 2);
+    expect(controller.attending, 3);
     expect(repository.requestedEventIds.length, callsBefore);
+  });
+
+  testWidgets('a guest can tap the RSVP buttons', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'lea'),
+    );
+    await tester.pumpAndSettle();
+
+    for (final key in ['rsvp-attend', 'rsvp-decline']) {
+      final button = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(button.onTap, isNotNull, reason: key);
+    }
+  });
+
+  testWidgets('the organiser cannot answer their own event', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'owner-1'),
+    );
+    await tester.pumpAndSettle();
+
+    for (final key in ['rsvp-attend', 'rsvp-decline']) {
+      final button = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(button.onTap, isNull, reason: key);
+    }
+    // The counts still show.
+    expect(find.text('3 présents', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the guest tab lists the organiser first', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_harness(_event(), controller));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('event-detail-handle')),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('INVITÉS'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Organisateur'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Organisateur')).dy,
+      lessThan(tester.getTopLeft(find.text('Présent').first).dy),
+    );
+  });
+
+  testWidgets('the overview has no emoji banner', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_harness(_event(), controller));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('event-detail-handle')),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+
+    // Only the header's emoji; the overview starts with « À PROPOS ».
+    expect(find.text('🎉'), findsOneWidget);
+    expect(find.text('À PROPOS'), findsOneWidget);
   });
 
   testWidgets('close button calls onClose', (tester) async {

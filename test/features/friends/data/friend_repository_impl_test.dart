@@ -25,7 +25,7 @@ Profile _profile(
   profilePicture: null,
   privateAccount: false,
   onboardingCompleted: true,
-  createdAt: null,
+  createdAt: DateTime(2026, 1, 1),
 );
 
 /// Serves canned rows instead of querying; the service it extends is never
@@ -59,7 +59,7 @@ class _CannedSource extends FriendRemoteDataSource {
     if (failure != null) throw failure;
     return Friend(
       id: 'f-1',
-      friendsSince: null,
+      friendsSince: DateTime(2026, 1, 1),
       userId1: from,
       userId2: to,
       status: 'pending',

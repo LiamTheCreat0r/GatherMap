@@ -46,8 +46,10 @@ void main() {
         longitude: 1.4442,
       );
 
-      expect(payload['latitude'], 43.6045);
-      expect(payload['longitude'], 1.4442);
+      // Supadart sends numeric columns as strings; Postgres parses them back
+      // into `double precision` on insert.
+      expect(double.parse(payload['latitude'].toString()), 43.6045);
+      expect(double.parse(payload['longitude'].toString()), 1.4442);
     });
 
     test('update omits untouched fields but keeps explicit false', () {

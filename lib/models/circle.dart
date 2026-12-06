@@ -4,14 +4,16 @@
 import 'supadart_header.dart';
 
 class Circle implements SupadartClass<Circle> {
-  final String? id;
-  final DateTime? createdAt;
+  final String id;
+  final DateTime createdAt;
   final String ownerId;
+  final String name;
 
   const Circle({
     required this.id,
     required this.createdAt,
     required this.ownerId,
+    required this.name,
   });
 
   static String get schema_name => 'public';
@@ -19,6 +21,7 @@ class Circle implements SupadartClass<Circle> {
   static String get c_id => 'id';
   static String get c_createdAt => 'created_at';
   static String get c_ownerId => 'owner_id';
+  static String get c_name => 'name';
 
   static List<Circle> converter(List<Map<String, dynamic>> data) {
     return data.map(Circle.fromJson).toList();
@@ -32,11 +35,13 @@ class Circle implements SupadartClass<Circle> {
     String? id,
     DateTime? createdAt,
     String? ownerId,
+    String? name,
   }) {
     return {
       'id': ?id,
       if (createdAt != null) 'created_at': createdAt.toUtc().toIso8601String(),
       'owner_id': ?ownerId,
+      'name': ?name,
     };
   }
 
@@ -44,16 +49,28 @@ class Circle implements SupadartClass<Circle> {
     String? id,
     DateTime? createdAt,
     required String ownerId,
+    String? name,
   }) {
-    return _generateMap(id: id, createdAt: createdAt, ownerId: ownerId);
+    return _generateMap(
+      id: id,
+      createdAt: createdAt,
+      ownerId: ownerId,
+      name: name,
+    );
   }
 
   static Map<String, dynamic> update({
     String? id,
     DateTime? createdAt,
     String? ownerId,
+    String? name,
   }) {
-    return _generateMap(id: id, createdAt: createdAt, ownerId: ownerId);
+    return _generateMap(
+      id: id,
+      createdAt: createdAt,
+      ownerId: ownerId,
+      name: name,
+    );
   }
 
   factory Circle.fromJson(Map<String, dynamic> jsonn) {
@@ -63,10 +80,16 @@ class Circle implements SupadartClass<Circle> {
           ? DateTime.parse(jsonn['created_at'].toString())
           : DateTime.fromMillisecondsSinceEpoch(0),
       ownerId: jsonn['owner_id'] != null ? jsonn['owner_id'].toString() : '',
+      name: jsonn['name'] != null ? jsonn['name'].toString() : '',
     );
   }
 
   Map<String, dynamic> toJson() {
-    return _generateMap(id: id, createdAt: createdAt, ownerId: ownerId);
+    return _generateMap(
+      id: id,
+      createdAt: createdAt,
+      ownerId: ownerId,
+      name: name,
+    );
   }
 }

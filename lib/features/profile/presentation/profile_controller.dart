@@ -80,7 +80,7 @@ class ProfileController extends BaseController {
         _current = null;
         return null;
       }
-      final rows = await client.profile
+      final rows = await client.profiles
           .select()
           .eq(Profile.c_id, id)
           .limit(1);
@@ -97,13 +97,13 @@ class ProfileController extends BaseController {
 
   /// Loads every profile the current RLS policies allow the client to see.
   Future<void> fetch() => runAction(() async {
-    final rows = await client.profile.select().order(Profile.c_username);
+    final rows = await client.profiles.select().order(Profile.c_username);
     _profiles = Profile.converter(rows);
   });
 
   /// Loads one profile into [current], or `null` when the id matches no row.
   Future<Profile?> fetchById(String id) => runQuery<Profile?>(() async {
-    final rows = await client.profile.select().eq(Profile.c_id, id).limit(1);
+    final rows = await client.profiles.select().eq(Profile.c_id, id).limit(1);
     _current = rows.isEmpty ? null : Profile.converterSingle(rows.first);
     return _current;
   });
@@ -111,7 +111,7 @@ class ProfileController extends BaseController {
   /// Loads a profile by its unique [username] into [current].
   Future<Profile?> fetchByUsername(String username) =>
       runQuery<Profile?>(() async {
-        final rows = await client.profile
+        final rows = await client.profiles
             .select()
             .eq(Profile.c_username, username)
             .limit(1);
@@ -126,7 +126,7 @@ class ProfileController extends BaseController {
   /// decides. Onboarding treats that failure (`23505`) as "already taken".
   Future<bool> isUsernameAvailable(String username) async {
     final free = await runQuery<bool>(() async {
-      final rows = await client.profile
+      final rows = await client.profiles
           .select(Profile.c_id)
           .eq(Profile.c_username, username)
           .limit(1);
@@ -161,9 +161,9 @@ class ProfileController extends BaseController {
       onboardingCompleted: true,
     );
 
-    var rows = await client.profile.update(values).eq(Profile.c_id, id).select();
+    var rows = await client.profiles.update(values).eq(Profile.c_id, id).select();
     if (rows.isEmpty) {
-      rows = await client.profile
+      rows = await client.profiles
           .insert({Profile.c_id: id, ...values})
           .select();
     }
@@ -188,7 +188,7 @@ class ProfileController extends BaseController {
     bool? privateAccount,
     bool? onboardingCompleted,
   }) => runQuery<Profile?>(() async {
-    final rows = await client.profile
+    final rows = await client.profiles
         .update(
           Profile.update(
             username: username,

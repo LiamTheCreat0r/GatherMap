@@ -35,15 +35,18 @@ abstract class SupadartClass<T> {
 
 // Supabase Client Extension
 extension SupadartClient on SupabaseClient {
+  SupabaseQueryBuilder get event_photos => from('event_photos');
   SupabaseQueryBuilder get circle => from('circle');
   SupabaseQueryBuilder get event => from('event');
+  SupabaseQueryBuilder get event_circle => from('event_circle');
   SupabaseQueryBuilder get event_invitation => from('event_invitation');
   SupabaseQueryBuilder get circle_member => from('circle_member');
+  SupabaseQueryBuilder get profiles => from('profiles');
   SupabaseQueryBuilder get chat => from('chat');
   SupabaseQueryBuilder get friend => from('friend');
+  SupabaseQueryBuilder get event_bring => from('event_bring');
   SupabaseQueryBuilder get blocked_user => from('blocked_user');
   SupabaseQueryBuilder get message => from('message');
-  SupabaseQueryBuilder get profile => from('profiles');
 }
 
 // Supabase Storage Client Extension

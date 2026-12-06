@@ -29,7 +29,7 @@ Session _session() => Session(
   ),
 );
 
-const _profile = Profile(
+final _profile = Profile(
   id: 'me',
   username: 'camille_d',
   name: 'Camille',
@@ -39,7 +39,7 @@ const _profile = Profile(
   profilePicture: null,
   privateAccount: false,
   onboardingCompleted: true,
-  createdAt: null,
+  createdAt: DateTime(2026, 1, 1),
 );
 
 class _MemoryStore implements ThemeModeStore {

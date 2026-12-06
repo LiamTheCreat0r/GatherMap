@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/custom_colors.dart';
 import '../../../core/widgets/page_header.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../events/domain/event.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
+import '../../invitations/presentation/event_invite_page.dart';
 import 'map_focus.dart';
 import 'widgets/map_widget.dart';
 import 'widgets/visibility_toggle.dart';
@@ -19,15 +22,36 @@ import 'widgets/visibility_toggle.dart';
 ///
 /// A [focusRequest] (an event tapped in the Events tab) opens that event's
 /// sheet exactly like a pin tap, and the map moves its camera onto the pin.
+/// A newly created event is opened the same way.
 class MapPage extends StatefulWidget {
-  const MapPage({super.key, this.focusRequest});
+  const MapPage({
+    super.key,
+    this.focusRequest,
+    this.createEvent = createAndInviteEvent,
+  });
 
   /// Latest event to open, or `null`. A new request object reopens even an
   /// event that is already shown.
   final MapFocusRequest? focusRequest;
 
+  /// Runs the create-event flow and resolves with the new event, or `null`
+  /// when it was abandoned. Injectable so tests can skip the form.
+  final Future<Event?> Function(BuildContext context) createEvent;
+
   @override
   State<MapPage> createState() => _MapPageState();
+}
+
+/// The create flow behind the map's button: the create-event form, then, once
+/// the event exists, the page to invite friends and circles to it.
+///
+/// Resolves with the created event even when inviting was skipped, or `null`
+/// when the form was abandoned.
+Future<Event?> createAndInviteEvent(BuildContext context) async {
+  final created = await showCreateEventDialog(context);
+  if (created == null || !context.mounted) return created;
+  await showEventInvitePage(context, created);
+  return created;
 }
 
 class _MapPageState extends State<MapPage> {
@@ -40,10 +64,15 @@ class _MapPageState extends State<MapPage> {
   /// expand to the full body height.
   Event? _selectedEvent;
 
+  /// Latest event the map should move onto: from [MapPage.focusRequest], or
+  /// one just created here.
+  MapFocusRequest? _focus;
+
   @override
   void initState() {
     super.initState();
-    _selectedEvent = widget.focusRequest?.event;
+    _focus = widget.focusRequest;
+    _selectedEvent = _focus?.event;
   }
 
   @override
@@ -51,8 +80,21 @@ class _MapPageState extends State<MapPage> {
     super.didUpdateWidget(oldWidget);
     final request = widget.focusRequest;
     if (request != null && !identical(request, oldWidget.focusRequest)) {
+      _focus = request;
       _selectedEvent = request.event;
     }
+  }
+
+  /// Runs the create flow, then opens the new event: the camera moves onto
+  /// its pin and its sheet opens, as if it had been tapped. The open sheet is
+  /// the confirmation, so no snack bar covers it.
+  Future<void> _createEvent() async {
+    final created = await widget.createEvent(context);
+    if (!mounted || created == null) return;
+    setState(() {
+      _focus = MapFocusRequest(created);
+      _selectedEvent = created;
+    });
   }
 
   @override
@@ -81,7 +123,7 @@ class _MapPageState extends State<MapPage> {
                     onSelectedEventChanged: (event) {
                       setState(() => _selectedEvent = event);
                     },
-                    focusRequest: widget.focusRequest,
+                    focusRequest: _focus,
                     // The sheet sits in a top-only SafeArea over the whole
                     // page and is bottom-aligned, so at its opening size it
                     // hides this much of the map's bottom edge.
@@ -99,13 +141,7 @@ class _MapPageState extends State<MapPage> {
               right: 16,
               bottom: 16,
               child: FloatingActionButton.extended(
-                onPressed: () async {
-                  final created = await showCreateEventDialog(context);
-                  if (!context.mounted || created == null) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Événement créé')),
-                  );
-                },
+                onPressed: _createEvent,
                 backgroundColor: colors.accentColor,
                 foregroundColor: Colors.white,
                 icon: const Icon(Icons.add),
@@ -123,6 +159,9 @@ class _MapPageState extends State<MapPage> {
                     key: ValueKey('event-detail-${_selectedEvent!.id}'),
                     event: _selectedEvent!,
                     onClose: () => setState(() => _selectedEvent = null),
+                    currentUserId: context.select<AuthController?, String?>(
+                      (auth) => auth?.userId,
+                    ),
                   ),
                 ),
               ),

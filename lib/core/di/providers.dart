@@ -25,6 +25,10 @@ import '../../features/friends/data/friend_repository_impl.dart';
 import '../../features/friends/domain/friend_repository.dart';
 import '../../features/friends/presentation/blocked_user_controller.dart';
 import '../../features/friends/presentation/friend_controller.dart';
+import '../../features/invitations/data/event_invite_mapper.dart';
+import '../../features/invitations/data/event_invite_remote_data_source.dart';
+import '../../features/invitations/data/event_invite_repository_impl.dart';
+import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 
@@ -35,13 +39,14 @@ import '../../features/profile/presentation/profile_controller.dart';
 /// be assembled before `Supabase.initialize` runs (and in tests, where it
 /// never runs).
 class AppDependencies {
-  /// [eventRepository], [eventGuestRepository] and [friendRepository] replace
-  /// the Supabase-backed ones, so widget tests can mount the real provider
-  /// scope on in-memory fakes.
+  /// [eventRepository], [eventGuestRepository], [eventInviteRepository] and
+  /// [friendRepository] replace the Supabase-backed ones, so widget tests can
+  /// mount the real provider scope on in-memory fakes.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
+    EventInviteRepository? eventInviteRepository,
     FriendRepository? friendRepository,
   }) : _service = service ?? SupabaseService() {
     this.eventRepository =
@@ -55,6 +60,12 @@ class AppDependencies {
         SupabaseEventGuestRepository(
           EventGuestRemoteDataSource(_service),
           const EventGuestMapper(),
+        );
+    this.eventInviteRepository =
+        eventInviteRepository ??
+        SupabaseEventInviteRepository(
+          EventInviteRemoteDataSource(_service),
+          const EventInviteMapper(),
         );
     this.friendRepository =
         friendRepository ??
@@ -71,6 +82,9 @@ class AppDependencies {
 
   /// Guests and organiser lookup for the event detail sheet.
   late final EventGuestRepository eventGuestRepository;
+
+  /// Friends and circles for the invite page shown after creating an event.
+  late final EventInviteRepository eventInviteRepository;
 
   /// People search and the friend graph.
   late final FriendRepository friendRepository;
@@ -92,6 +106,7 @@ Widget buildProviderScope({
   return MultiProvider(
     providers: [
       Provider<AddressSearch>.value(value: deps.addressSearch),
+      Provider<EventInviteRepository>.value(value: deps.eventInviteRepository),
       ChangeNotifierProvider(create: (_) => AuthController()),
 
       // The profile cache is not per-table: it follows the session, so it is a
