@@ -68,4 +68,13 @@ Dependency rule inside a feature: `presentation → domain ← data`. Only
 - `STYLE_GUIDE.md` governs naming (files `snake_case`, classes `PascalCase`, members `camelCase`) and git: commits `Feat-(Description)` / `Fix-(Description)` / `Doc-(Description)`; branches `create-` / `update-` / `patch-`.
 - Lints come from `flutter_lints` via `analysis_options.yaml`; `build/` and platform dirs (`android/`, `ios/`, `web/`, …) are excluded from analysis.
 - `lib/core/logging/logs.dart` wraps `package:logging`; `lib/core/theme/` exposes colors/text styles as `ThemeExtension`s read through the `context.colors` / `context.textStyles` getters.
-- Shared presentation widgets (`SectionTitle`, `Avatar`, `AvatarRow`, `PageHeader`, `LoadingDots`, `AppPrimaryButton`/`AppSecondaryButton`/`AppErrorText`, `AppTextField`, `SplashScreen`) live in `lib/core/widgets/`; feature-specific ones stay under `features/<name>/presentation/widgets/`.
+- Shared presentation widgets (`SectionTitle`, `Avatar`, `AvatarRow`, `PageHeader`, `LoadingDots`, `AppPrimaryButton`/`AppSecondaryButton`/`AppErrorText`, `AppTextField`, `AppLogo`, `SplashScreen`) live in `lib/core/widgets/`; feature-specific ones stay under `features/<name>/presentation/widgets/`.
+
+## Branding
+
+- `AppLogo` draws the transparent mascot (`assets/branding/gathermap_mascot.png`); `color:` recolours it via `BlendMode.srcIn`. It appears on `SplashScreen`, `LoginPage`, the first onboarding step, the account page's `AboutFooter`, and in white on the tab pages' `PageHeader(showLogo: true)` (which asserts it is not combined with `leading`).
+- The accent colour is the logo orange `#FF8000` (`CustomColors.accentColor`, `AppThemes.primaryBrand`).
+- Launcher icons and native launch screens are **generated** — never hand-edit `android/.../res/mipmap-*`, `drawable*/` splash images, `AppIcon.appiconset`, `LaunchImage.imageset`, `web/icons`, or `web/splash`. Config lives in `flutter_launcher_icons.yaml` and `flutter_native_splash.yaml`; the README's "Logo, app icons and launch screen" section has the regeneration steps (`tool/branding/generate_logo_assets.py` first).
+- `SplashScreen` continues the native splash: same background colours and a 160 dp logo dead centre. Keep `SplashScreen.logoSize`, the 640 px `assets/launcher/splash.png`, and the colours in `flutter_native_splash.yaml` in step.
+- `main.dart` calls `FlutterNativeSplash.remove()` after `runApp`; it only acts on web, where the splash is an `<img>` in `index.html`.
+- `AboutFooter` reads the version through `package_info_plus`; tests pass `loadVersion:` instead because there is no platform channel.

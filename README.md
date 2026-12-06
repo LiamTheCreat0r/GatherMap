@@ -146,3 +146,34 @@ supadart
 # Generate from schemas other than public (the first keeps plain names)
 supadart --schema public,inventory
 ```
+
+## Logo, app icons and launch screen
+
+The master logo is a flat-colour 5000×5000 PNG (orange mascot over a cream sky
+and a green/teal globe). Everything else is derived from it:
+
+| File | Used for |
+|------|----------|
+| `assets/branding/gathermap_icon.png` | the full square logo; launcher icons (iOS, legacy Android, web) |
+| `assets/branding/gathermap_mascot.png` | the transparent mascot, drawn in-app by `AppLogo` (`lib/core/widgets/app_logo.dart`) |
+| `assets/launcher/adaptive_foreground.png` | Android adaptive + themed (monochrome) icon foreground |
+| `assets/launcher/splash.png`, `splash_android12.png` | native launch screens |
+
+`assets/launcher/` only feeds the generators and is not bundled in the app.
+
+After changing the logo, regenerate in this order:
+
+```bash
+# 1. Cut the mascot out and rebuild the images above (needs Pillow + numpy)
+python3 tool/branding/generate_logo_assets.py path/to/gathermap.png
+
+# 2. Launcher icons for Android, iOS and web (config: flutter_launcher_icons.yaml)
+dart run flutter_launcher_icons
+
+# 3. Native launch screens (config: flutter_native_splash.yaml)
+dart run flutter_native_splash:create
+```
+
+Step 2 rewrites `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`
+in `ios/Runner.xcodeproj/project.pbxproj` to `AppIcon`; revert that hunk. Step 3
+re-indents `ios/Runner/Info.plist`; only its `UIStatusBarHidden` key matters.
