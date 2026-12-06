@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_text_field.dart';
 import 'auth_controller.dart';
 import 'auth_validators.dart';
@@ -97,6 +98,8 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const Center(child: AppLogo(size: 96)),
+                    const SizedBox(height: 12),
                     Text(
                       'GatherMap',
                       textAlign: TextAlign.center,
