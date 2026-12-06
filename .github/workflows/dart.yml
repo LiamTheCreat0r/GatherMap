@@ -35,12 +35,15 @@ jobs:
       - name: Run tests
         run: flutter test
 
-  # Builds a release APK for every push to main, once analyze + tests pass.
-  # Download it from the run's "Artifacts" section.
+  # Builds a release APK for every push to main, once analyze + tests pass,
+  # and publishes it as a GitHub release tagged build-<run number>. It is also
+  # kept as an artifact on the run's "Artifacts" section.
   apk:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and its tag
 
     steps:
       - uses: actions/checkout@v5
@@ -108,3 +111,24 @@ jobs:
           name: gathermap-${{ github.run_number }}-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      # Re-running a run reuses its tag, so an existing release gets its APK
+      # replaced instead of failing on a duplicate.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          tag="build-$BUILD"
+          apk="gathermap-$version-build-$BUILD.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$apk"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --clobber
+          else
+            gh release create "$tag" "$apk" \
+              --target "$GITHUB_SHA" \
+              --title "GatherMap $version (build $BUILD)" \
+              --generate-notes \
+              --latest
+          fi
