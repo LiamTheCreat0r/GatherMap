@@ -12,10 +12,15 @@ import '../domain/invite_options.dart';
 class EventInviteMapper {
   const EventInviteMapper();
 
-  /// The other side of each of [userId]'s [friendships], once each.
+  /// `friend.status` of a request the other person accepted; until then it is
+  /// `pending`, and the two are not friends yet.
+  static const acceptedFriendship = 'accepted';
+
+  /// The other side of each of [userId]'s accepted [friendships], once each.
   List<String> friendIds(String userId, List<rows.Friend> friendships) => {
     for (final friendship in friendships)
-      friendship.userId1 == userId ? friendship.userId2 : friendship.userId1,
+      if (friendship.status == acceptedFriendship)
+        friendship.userId1 == userId ? friendship.userId2 : friendship.userId1,
   }.where((id) => id.isNotEmpty && id != userId).toList();
 
   /// [userId]'s friends and circles, each sorted by name.

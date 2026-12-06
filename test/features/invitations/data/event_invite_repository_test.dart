@@ -20,12 +20,12 @@ Profile _profile(String id, {String name = '', String? username}) => Profile(
   createdAt: _at,
 );
 
-Friend _friendship(String a, String b) => Friend(
+Friend _friendship(String a, String b, {String status = 'accepted'}) => Friend(
   id: '$a-$b',
   friendsSince: _at,
   userId1: a,
   userId2: b,
-  status: 'accepted',
+  status: status,
 );
 
 Circle _circle(String id, {String owner = 'other', String name = ''}) =>
@@ -185,6 +185,26 @@ void main() {
 
   group('EventInviteMapper', () {
     const mapper = EventInviteMapper();
+
+    test('a pending friend request is not a friend', () {
+      final options = mapper.toOptions(
+        userId: 'me',
+        friendships: [
+          _friendship('me', 'lea', status: 'pending'),
+          _friendship('tom', 'me', status: 'pending'),
+          _friendship('me', 'ines'),
+        ],
+        circles: const [],
+        members: const [],
+        profiles: [
+          _profile('lea', name: 'Léa'),
+          _profile('tom', name: 'Tom'),
+          _profile('ines', name: 'Inès'),
+        ],
+      );
+
+      expect(options.friends.map((f) => f.id), ['ines']);
+    });
 
     test('drops a friend whose profile is not visible', () {
       final options = mapper.toOptions(

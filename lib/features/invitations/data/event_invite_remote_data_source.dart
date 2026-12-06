@@ -8,6 +8,7 @@ import '../../../models/event_invitation.dart' as rows;
 import '../../../models/friend.dart' as rows;
 import '../../../models/profile.dart' as rows;
 import '../../../models/supadart_header.dart';
+import 'event_invite_mapper.dart';
 
 /// Raw `friend`, `circle`, `circle_member`, `profiles`, `event_invitation`
 /// and `event_circle` access for the invite page.
@@ -22,12 +23,16 @@ class EventInviteRemoteDataSource {
   /// The Supabase client every query runs against.
   SupabaseClient get client => _service.client;
 
-  /// Every friendship [userId] is part of, on either side.
+  /// Every accepted friendship [userId] is part of, on either side. Pending
+  /// requests are not friendships yet.
   Future<List<rows.Friend>> fetchFriendships(String userId) async {
-    final data = await client.friend.select().or(
-      '${rows.Friend.c_userId1}.eq.$userId,'
-      '${rows.Friend.c_userId2}.eq.$userId',
-    );
+    final data = await client.friend
+        .select()
+        .eq(rows.Friend.c_status, EventInviteMapper.acceptedFriendship)
+        .or(
+          '${rows.Friend.c_userId1}.eq.$userId,'
+          '${rows.Friend.c_userId2}.eq.$userId',
+        );
     return rows.Friend.converter(data);
   }
 
