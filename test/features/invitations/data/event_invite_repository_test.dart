@@ -20,8 +20,13 @@ Profile _profile(String id, {String name = '', String? username}) => Profile(
   createdAt: _at,
 );
 
-Friend _friendship(String a, String b) =>
-    Friend(id: '$a-$b', friendsSince: _at, userId1: a, userId2: b);
+Friend _friendship(String a, String b) => Friend(
+  id: '$a-$b',
+  friendsSince: _at,
+  userId1: a,
+  userId2: b,
+  status: 'accepted',
+);
 
 Circle _circle(String id, {String owner = 'other', String name = ''}) =>
     Circle(id: id, createdAt: _at, ownerId: owner, name: name);
@@ -174,7 +179,7 @@ void main() {
       expect(source.invited?.$1, 'event-1');
       expect(source.invited?.$2, unorderedEquals(['lea', 'tom']));
       expect(source.shared?.$1, 'event-1');
-    expect(source.shared?.$2, ['coloc']);
+      expect(source.shared?.$2, ['coloc']);
     },
   );
 

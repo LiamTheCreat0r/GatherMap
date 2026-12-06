@@ -15,6 +15,7 @@ class Event implements SupadartClass<Event> {
   final bool isPublic;
   final double? latitude;
   final double? longitude;
+  final String description;
 
   const Event({
     required this.id,
@@ -28,6 +29,7 @@ class Event implements SupadartClass<Event> {
     required this.isPublic,
     this.latitude,
     this.longitude,
+    required this.description,
   });
 
   static String get schema_name => 'public';
@@ -43,6 +45,7 @@ class Event implements SupadartClass<Event> {
   static String get c_isPublic => 'is_public';
   static String get c_latitude => 'latitude';
   static String get c_longitude => 'longitude';
+  static String get c_description => 'description';
 
   static List<Event> converter(List<Map<String, dynamic>> data) {
     return data.map(Event.fromJson).toList();
@@ -64,6 +67,7 @@ class Event implements SupadartClass<Event> {
     bool? isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) {
     return {
       'id': ?id,
@@ -78,6 +82,7 @@ class Event implements SupadartClass<Event> {
       'is_public': ?isPublic,
       if (latitude != null) 'latitude': latitude.toString(),
       if (longitude != null) 'longitude': longitude.toString(),
+      'description': ?description,
     };
   }
 
@@ -93,6 +98,7 @@ class Event implements SupadartClass<Event> {
     required bool isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) {
     return _generateMap(
       id: id,
@@ -106,6 +112,7 @@ class Event implements SupadartClass<Event> {
       isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
+      description: description,
     );
   }
 
@@ -121,6 +128,7 @@ class Event implements SupadartClass<Event> {
     bool? isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) {
     return _generateMap(
       id: id,
@@ -134,6 +142,7 @@ class Event implements SupadartClass<Event> {
       isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
+      description: description,
     );
   }
 
@@ -160,6 +169,9 @@ class Event implements SupadartClass<Event> {
       longitude: jsonn['longitude'] != null
           ? double.parse(jsonn['longitude'].toString())
           : null,
+      description: jsonn['description'] != null
+          ? jsonn['description'].toString()
+          : '',
     );
   }
 
@@ -176,6 +188,7 @@ class Event implements SupadartClass<Event> {
       isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
+      description: description,
     );
   }
 }

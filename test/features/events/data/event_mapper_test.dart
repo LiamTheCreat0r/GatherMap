@@ -16,6 +16,7 @@ row.Event _row({String id = 'evt-1', String color = '#FF5A1F'}) => row.Event(
   isPublic: true,
   latitude: 43.6045,
   longitude: 1.4442,
+  description: '',
 );
 
 void main() {
