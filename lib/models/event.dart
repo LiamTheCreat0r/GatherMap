@@ -4,11 +4,11 @@
 import 'supadart_header.dart';
 
 class Event implements SupadartClass<Event> {
-  final String? id;
+  final String id;
   final String ownerId;
   final DateTime scheduledAt;
   final String location;
-  final DateTime? createdAt;
+  final DateTime createdAt;
   final String name;
   final String emojiIcon;
   final String color;
@@ -26,8 +26,8 @@ class Event implements SupadartClass<Event> {
     required this.emojiIcon,
     required this.color,
     required this.isPublic,
-    required this.latitude,
-    required this.longitude,
+    this.latitude,
+    this.longitude,
   });
 
   static String get schema_name => 'public';
@@ -76,8 +76,8 @@ class Event implements SupadartClass<Event> {
       'emoji_icon': ?emojiIcon,
       'color': ?color,
       'is_public': ?isPublic,
-      'latitude': ?latitude,
-      'longitude': ?longitude,
+      if (latitude != null) 'latitude': latitude.toString(),
+      if (longitude != null) 'longitude': longitude.toString(),
     };
   }
 
@@ -155,10 +155,10 @@ class Event implements SupadartClass<Event> {
       color: jsonn['color'] != null ? jsonn['color'].toString() : '',
       isPublic: jsonn['is_public'] != null ? jsonn['is_public'] as bool : false,
       latitude: jsonn['latitude'] != null
-          ? (jsonn['latitude'] as num).toDouble()
+          ? double.parse(jsonn['latitude'].toString())
           : null,
       longitude: jsonn['longitude'] != null
-          ? (jsonn['longitude'] as num).toDouble()
+          ? double.parse(jsonn['longitude'].toString())
           : null,
     );
   }

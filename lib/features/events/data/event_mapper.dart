@@ -12,7 +12,7 @@ class EventMapper {
 
   /// Domain [Event] from one generated row.
   Event toEntity(row.Event source) => Event(
-    id: source.id ?? '',
+    id: source.id,
     ownerId: source.ownerId,
     scheduledAt: source.scheduledAt,
     location: source.location,

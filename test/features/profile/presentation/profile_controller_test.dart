@@ -12,7 +12,7 @@ Profile _profile(String id, {bool onboardingCompleted = true}) => Profile(
   profilePicture: null,
   privateAccount: false,
   onboardingCompleted: onboardingCompleted,
-  createdAt: null,
+  createdAt: DateTime(2026, 1, 1),
 );
 
 void main() {

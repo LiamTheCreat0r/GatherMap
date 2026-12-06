@@ -33,7 +33,7 @@ class EventGuestRemoteDataSource {
   /// instead of issuing a query with an invalid `in` filter.
   Future<List<row.Profile>> fetchProfilesByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
-    final rows = await client.profile.select().inFilter(row.Profile.c_id, ids);
+    final rows = await client.profiles.select().inFilter(row.Profile.c_id, ids);
     return row.Profile.converter(rows);
   }
 }
