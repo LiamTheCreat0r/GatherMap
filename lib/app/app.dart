@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/di/providers.dart';
 import '../core/routing/app_routes.dart';
 import '../core/theme/app_themes.dart';
-import 'shell/nav_bar_shell.dart';
+import '../features/auth/presentation/auth_gate.dart';
 
 /// Root widget: wires the controller layer, theme and navigation.
 class MyApp extends StatelessWidget {
@@ -16,14 +16,14 @@ class MyApp extends StatelessWidget {
         valueListenable: AppThemes.themeModeValue,
         builder: (context, mode, _) {
           return MaterialApp(
-            title: 'GatherMap',
+            title: 'Gathermap',
             debugShowCheckedModeBanner: false,
             theme: AppThemes.lightTheme,
             darkTheme: AppThemes.darkTheme,
             themeMode: mode,
             navigatorObservers: [currentRouteObserver],
             onGenerateRoute: _onGenerateRoute,
-            home: const NavBarShell(),
+            home: const AuthGate(),
           );
         },
       ),

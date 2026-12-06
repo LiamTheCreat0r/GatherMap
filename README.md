@@ -42,6 +42,91 @@ flutter pub get
 flutter run --dart-define-from-file=.env
 ```
 
+## Authentication
+
+Sign-in is Supabase Auth: email + password, Google and Apple. Credentials live
+in `auth.users`; the app only ever touches `public.profiles`.
+
+### One-time dashboard setup
+
+1. **Redirect URLs** — Authentication → URL Configuration. Set **Site URL** to
+   something real (a placeholder such as `https://gathermap.app` is enough in
+   development) and add `app.gathermap://login-callback` to **Redirect URLs**.
+   That is the value of `AUTH_REDIRECT_URL` in
+   `lib/controllers/auth_controller.dart`; it must match the Android
+   intent-filter in `android/app/src/main/AndroidManifest.xml` and the iOS
+   `CFBundleURLTypes` scheme in `ios/Runner/Info.plist`.
+
+   Both entries matter: an unlisted `redirect_to` is **silently replaced by the
+   Site URL**, so the confirmation or recovery link opens `http://localhost:3000`
+   in a browser instead of the app. An `access_denied` / `otp_expired` page on
+   localhost is that fallback, not an app bug.
+2. **Email** — keep "Confirm email" on; the app handles both settings. Set the
+   minimum password length to at least 6, the value of `kMinPasswordLength` in
+   `lib/views/auth/auth_validators.dart`, otherwise the form accepts a password
+   the server rejects. The built-in mailer is development-only — see
+   [Email delivery](#email-delivery).
+3. **Google** — in Google Cloud Console create an OAuth client whose authorised
+   redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`, then
+   paste the id and secret into Authentication → Providers.
+4. **Apple** — needs a paid Apple Developer account (Service ID + key). App
+   Store guideline 4.8 makes it mandatory as soon as Google sign-in is offered.
+5. **Deep link scheme** — `app.gathermap` is both the bundle id and the URL
+   scheme. Renaming it means editing the two platform files above, the Supabase
+   redirect list, and rebuilding.
+
+### Email delivery
+
+The built-in mailer is a development convenience with hard limits:
+
+- it delivers **only to addresses of your Supabase organisation**; any other
+  address fails with `email_address_not_authorized`;
+- it is capped at **2 emails per hour per project** (Authentication → Rate
+  Limits), and at one every 60 seconds to the same address;
+- every send **rotates the token**, so only the newest link works. An older
+  email reports `otp_expired` — and so does a link a mail scanner prefetched
+  before you tapped it.
+
+For anything past a quick test, configure custom SMTP (Authentication → Emails →
+SMTP Settings).
+
+To skip delivery entirely while developing, turn **Confirm email** off
+(Authentication → Sign In / Providers → Email, then Save). Sign-up then returns a
+session and the app goes straight to onboarding. Re-enable it before release,
+together with custom SMTP. This only affects sign-up: password-reset and resend
+emails still go through the mailer and stay slow until SMTP is configured.
+
+To iterate locally, run the stack and read the mail it captures in Inbucket at
+`http://localhost:54324`, with no delivery or rate limits:
+
+```bash
+supabase start      # prints the local API URL and anon key for .env
+supabase db reset
+```
+
+The login screen keeps the address waiting for its link and offers **Renvoyer
+l'e-mail**, so an expired or lost link can be replaced from the app. Confirm on
+the device that signed up: the PKCE verifier that completes the exchange is
+stored there.
+
+### Schema
+
+`supabase/migrations/20261019090000_profiles_and_rls.sql` creates
+`public.profiles`, the `on_auth_user_created` trigger that seeds a row from the
+sign-up metadata, and the RLS policies for every table. Apply it with:
+
+```bash
+supabase db push      # linked project
+supabase db reset     # local stack
+```
+
+The migration opens with a dev reset: it drops the old `public."user"` table and
+clears the content that referenced it.
+
+Until it has been applied, a signed-in account cannot load its profile: PostgREST
+answers `Could not find the table 'public.profiles'` (PGRST205) and the gate
+shows **Impossible de charger votre profil** with a **Réessayer** button.
+
 ## Dart type generation
 
 Model types are generated from the linked project's schema by the **Supadart**
@@ -54,6 +139,9 @@ SUPABASE_API_KEY: env(SUPABASE_API_KEY)   # secret key (sb_secret_...) or servic
 schemas:
     - public
 ```
+
+A table mapping there — for example `profiles: Profile` (see `mappings:` in
+`supadart.yaml`) — decides the class name and the accessor (`client.profile`).
 
 Regenerate:
 
@@ -81,5 +169,33 @@ static column tokens (`Event.c_scheduledAt`), payload builders
 next generation. Feature code must not import them either: only the mapper in
 `features/<name>/data/` bridges generated rows and domain entities.
 
-> `supabase/` (CLI config + `migrations/*.sql`) is gitignored, so schema and
-> migration changes are not committed to this repository.
+## Logo, app icons and launch screen
+
+The master logo is a flat-colour 5000×5000 PNG (orange mascot over a cream sky
+and a green/teal globe). Everything else is derived from it:
+
+| File | Used for |
+|------|----------|
+| `assets/branding/gathermap_icon.png` | the full square logo; launcher icons (iOS, legacy Android, web) |
+| `assets/branding/gathermap_mascot.png` | the transparent mascot, drawn in-app by `AppLogo` (`lib/core/widgets/app_logo.dart`) |
+| `assets/launcher/adaptive_foreground.png` | Android adaptive + themed (monochrome) icon foreground |
+| `assets/launcher/splash.png`, `splash_android12.png` | native launch screens |
+
+`assets/launcher/` only feeds the generators and is not bundled in the app.
+
+After changing the logo, regenerate in this order:
+
+```bash
+# 1. Cut the mascot out and rebuild the images above (needs Pillow + numpy)
+python3 tool/branding/generate_logo_assets.py path/to/gathermap.png
+
+# 2. Launcher icons for Android, iOS and web (config: flutter_launcher_icons.yaml)
+dart run flutter_launcher_icons
+
+# 3. Native launch screens (config: flutter_native_splash.yaml)
+dart run flutter_native_splash:create
+```
+
+Step 2 rewrites `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`
+in `ios/Runner.xcodeproj/project.pbxproj` to `AppIcon`; revert that hunk. Step 3
+re-indents `ios/Runner/Info.plist`; only its `UIStatusBarHidden` key matters.

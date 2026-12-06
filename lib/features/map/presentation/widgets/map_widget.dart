@@ -1,6 +1,7 @@
 import 'dart:math' as math;
+import 'dart:math' show Point;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +11,7 @@ import '../../../../core/widgets/loading_dots.dart';
 import '../../../../services/location_service.dart';
 import '../../../events/domain/event.dart';
 import '../../../events/presentation/event_controller.dart';
+import '../map_focus.dart';
 import 'event_pin.dart';
 
 /// GeoJSON source holding every pinned event as a point feature.
@@ -49,11 +51,37 @@ const String _userLocationLayerId = 'user-location-layer';
 /// accent-coloured dot. Denials and disabled services surface as a snack bar
 /// with a shortcut to the relevant settings.
 class Map extends StatefulWidget {
-  const Map({super.key, this.locationService = const LocationService()});
+  const Map({
+    super.key,
+    this.locationService = const LocationService(),
+    this.selectedEvent,
+    this.onSelectedEventChanged,
+    this.focusRequest,
+    this.obscuredBottom = 0,
+  });
 
   /// Resolves the device's position (with permission) for the locate button.
   /// Injectable so tests can supply a fake provider.
   final LocationService locationService;
+
+  /// Event whose detail sheet is open, or `null` when no sheet is shown.
+  ///
+  /// The sheet itself lives one level up in `MapPage`, above the header and
+  /// floating button; this widget only reports pin selections.
+  final Event? selectedEvent;
+
+  /// Reports a pin tap (`event`) or a map-background tap (`null`).
+  final ValueChanged<Event?>? onSelectedEventChanged;
+
+  /// Latest request to move the camera onto an event, e.g. one tapped in the
+  /// Events tab. Each new request moves the camera once — as soon as the
+  /// style is ready if it arrives before — and cancels the initial fit to all
+  /// pins. Opening the event's sheet is `MapPage`'s job.
+  final MapFocusRequest? focusRequest;
+
+  /// Height in logical pixels hidden by the detail sheet at the bottom of the
+  /// map; a focused pin is centred in the area above it.
+  final double obscuredBottom;
 
   @override
   State<Map> createState() => _MapState();
@@ -66,8 +94,24 @@ class _MapState extends State<Map> {
   /// Drives the loading overlay; flipped once the style has loaded.
   bool _isStyleLoaded = false;
 
-  /// Events currently loaded, refreshed from the controller on every build.
+  /// The controller's full event list as of the last build, kept only to
+  /// detect when it changes (the controller hands out a new list per change).
+  List<Event> _sourceEvents = const [];
+
+  /// Upcoming events from [_sourceEvents]. The controller is shared with the
+  /// Events tab, which also needs past events, so the filter happens here
+  /// rather than in the query. [_pinned] adds the selected event on top.
   List<Event> _events = const [];
+
+  /// [focusRequest] already acted on, so a rebuild never refocuses.
+  MapFocusRequest? _handledFocus;
+
+  /// Event to move the camera onto once the style is ready.
+  Event? _pendingFocus;
+
+  /// Set when a pin sync is asked for while another is running, so the
+  /// running pass syncs once more instead of dropping the change.
+  bool _syncAgain = false;
 
   /// True once the camera has been fitted to the pins. The fit runs a single
   /// time — on the first pinnable events after the style loads — so the view
@@ -109,8 +153,143 @@ class _MapState extends State<Map> {
     // (calling it synchronously here would notify mid-build).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<EventController>().fetchUpcoming();
+      context.read<EventController>().fetch();
     });
+    _takeFocus(widget.focusRequest);
+  }
+
+  @override
+  void didUpdateWidget(covariant Map oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_extraPinId(oldWidget.selectedEvent) !=
+        _extraPinId(widget.selectedEvent)) {
+      // The selected event joined or left the pins without the event list
+      // changing (a past event opened from the Events tab, then closed).
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncPinsToMap());
+    }
+    _takeFocus(widget.focusRequest);
+  }
+
+  /// Id of [selected] when it is pinned only because it is selected — i.e.
+  /// it is not an upcoming event — otherwise `null`.
+  String? _extraPinId(Event? selected) {
+    if (selected == null) return null;
+    if (_events.any((event) => event.id == selected.id)) return null;
+    return selected.id;
+  }
+
+  /// Every event drawn on the map: the upcoming ones plus the selected event,
+  /// whatever its date. The selection is always pinned — a past event opened
+  /// from the Events tab included — so keep it that way if pins ever get
+  /// filtered (e.g. by the Amis/Public toggle).
+  List<Event> get _pinned {
+    final selected = widget.selectedEvent;
+    if (_extraPinId(selected) == null) return _events;
+    return [..._events, selected!];
+  }
+
+  /// Records a new [request] and moves the camera onto its event as soon as
+  /// the map can. The initial fit to all pins is skipped from then on: the
+  /// user already said where to look.
+  void _takeFocus(MapFocusRequest? request) {
+    if (request == null || identical(request, _handledFocus)) return;
+    _handledFocus = request;
+    _hasFitCamera = true;
+    _pendingFocus = request.event;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runPendingFocus());
+  }
+
+  /// Animates onto [_pendingFocus], keeping the pin clear of the detail
+  /// sheet. Waits (by doing nothing) until the style is loaded; the style
+  /// callback runs it again. Events without coordinates leave the camera be.
+  Future<void> _runPendingFocus() async {
+    final controller = _controller;
+    final event = _pendingFocus;
+    if (controller == null || !_isStyleLoaded || event == null || !mounted) {
+      return;
+    }
+    _pendingFocus = null;
+    final latitude = event.latitude;
+    final longitude = event.longitude;
+    if (latitude == null || longitude == null) return;
+
+    final target = focusCameraTarget(
+      LatLng(latitude, longitude),
+      zoom: focusZoom,
+      offsetY: widget.obscuredBottom / 2,
+    );
+    await controller.animateCamera(
+      CameraUpdate.newLatLngZoom(target, focusZoom),
+      duration: const Duration(milliseconds: 600),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller?.onFeatureTapped.remove(_onFeatureTapped);
+    super.dispose();
+  }
+
+  /// Wires the controller up as soon as the platform view exists.
+  ///
+  /// The listener is registered here rather than in [_onStyleLoaded]: a style
+  /// reload does not recreate the controller, and registering per style load
+  /// would accumulate duplicate callbacks.
+  void _onMapCreated(MapLibreMapController controller) {
+    _controller = controller;
+    controller.onFeatureTapped.add(_onFeatureTapped);
+  }
+
+  /// Opens the bottom detail sheet for a tapped event pin.
+  ///
+  /// The tapped feature id is not guaranteed to be the event id across
+  /// platforms, so the feature's own `eventId` property is read back with
+  /// [MapLibreMapController.queryRenderedFeatures]; the callback id is only a
+  /// fallback when that query fails.
+  Future<void> _onFeatureTapped(
+    Point<double> point,
+    LatLng coordinates,
+    String id,
+    String layerId,
+    Annotation? annotation,
+  ) async {
+    if (layerId != _eventsLayerId) return;
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+
+    String? eventId;
+    try {
+      final features = await controller.queryRenderedFeatures(point, const [
+        _eventsLayerId,
+      ], null);
+      if (features.isNotEmpty) {
+        final dynamic feature = features.first;
+        final dynamic properties = feature['properties'];
+        eventId = properties?['eventId']?.toString();
+      }
+    } on Object {
+      // Fall back to the raw feature id below.
+    }
+
+    eventId ??= id;
+    if (!mounted) return;
+
+    Event? tapped;
+    for (final event in _pinned) {
+      if (event.id == eventId) {
+        tapped = event;
+        break;
+      }
+    }
+    if (tapped == null) return;
+
+    widget.onSelectedEventChanged?.call(tapped);
+  }
+
+  /// Closes the detail sheet when the map background is tapped.
+  void _dismissSelectedEvent(Point<double> point, LatLng coordinates) {
+    if (widget.selectedEvent == null) return;
+    widget.onSelectedEventChanged?.call(null);
   }
 
   Future<void> _onStyleLoaded() async {
@@ -149,7 +328,7 @@ class _MapState extends State<Map> {
         // A dot the size of a fingertip, ringed in white so it stays legible
         // over any basemap.
         circleRadius: 7,
-        circleColor: _hexColor(_colors?.accentColor ?? const Color(0xFFF26419)),
+        circleColor: _hexColor(_colors?.accentColor ?? const Color(0xFFFF8000)),
         circleStrokeWidth: 3,
         circleStrokeColor: '#FFFFFF',
         circleOpacity: 0.95,
@@ -157,6 +336,7 @@ class _MapState extends State<Map> {
     );
     if (!mounted || controller != _controller) return;
     await _syncPinsToMap();
+    await _runPendingFocus();
     await _fitToPins();
     await _syncUserLocationToMap();
   }
@@ -171,7 +351,7 @@ class _MapState extends State<Map> {
   /// Events that can actually be pinned: they carry coordinates and an id to
   /// key their image by.
   List<Event> get _pinnableEvents =>
-      _events.where((event) => event.isPinnable).toList();
+      _pinned.where((event) => event.isPinnable).toList();
 
   /// Renders each pinnable event's pin to a PNG, uploads it as a style image,
   /// and points the GeoJSON source at the matching features.
@@ -186,8 +366,11 @@ class _MapState extends State<Map> {
     if (controller == null ||
         colors == null ||
         textStyles == null ||
-        !_isStyleLoaded ||
-        _syncing) {
+        !_isStyleLoaded) {
+      return;
+    }
+    if (_syncing) {
+      _syncAgain = true;
       return;
     }
 
@@ -212,7 +395,12 @@ class _MapState extends State<Map> {
         await controller.addImage(iconId, bytes);
         features.add({
           'type': 'Feature',
-          'properties': {'icon': iconId, 'name': event.name},
+          'id': event.id,
+          'properties': {
+            'icon': iconId,
+            'name': event.name,
+            'eventId': event.id,
+          },
           'geometry': {
             'type': 'Point',
             'coordinates': [event.longitude!, event.latitude!],
@@ -227,6 +415,11 @@ class _MapState extends State<Map> {
       });
     } finally {
       _syncing = false;
+    }
+
+    if (_syncAgain) {
+      _syncAgain = false;
+      await _syncPinsToMap();
     }
   }
 
@@ -253,10 +446,7 @@ class _MapState extends State<Map> {
     if (events.length == 1) {
       final only = events.single;
       await controller.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(only.latitude!, only.longitude!),
-          13,
-        ),
+        CameraUpdate.newLatLngZoom(LatLng(only.latitude!, only.longitude!), 13),
         duration: const Duration(milliseconds: 500),
       );
       return;
@@ -376,10 +566,12 @@ class _MapState extends State<Map> {
     // Re-render when the event list changes, and when the theme changes — the
     // pin bitmaps bake in the theme's colours, so a palette switch has to
     // re-upload them to stay in step.
-    final themeChanged = colors.accentColor != _accentBeforeBuild ||
+    final themeChanged =
+        colors.accentColor != _accentBeforeBuild ||
         colors.cardColor != _cardBeforeBuild;
-    if (!identical(events, _events) || themeChanged) {
-      _events = events;
+    if (!identical(events, _sourceEvents) || themeChanged) {
+      _sourceEvents = events;
+      _events = EventController.splitUpcoming(events).upcoming;
       _accentBeforeBuild = colors.accentColor;
       _cardBeforeBuild = colors.cardColor;
       // Sync after this build: MapLibre may still be loading its style, in
@@ -391,12 +583,28 @@ class _MapState extends State<Map> {
       });
     }
 
+    // A refresh can drop the event whose sheet is open; close it rather than
+    // leaving stale details on screen. Past events are not dropped: the
+    // selection stays pinned whatever its date.
+    final selected = widget.selectedEvent;
+    if (selected != null &&
+        !_sourceEvents.any((event) => event.id == selected.id)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = widget.selectedEvent;
+        if (current != null &&
+            !_sourceEvents.any((event) => event.id == current.id)) {
+          widget.onSelectedEventChanged?.call(null);
+        }
+      });
+    }
+
     return Stack(
       children: [
         MapLibreMap(
-          onMapCreated: (MapLibreMapController controller) =>
-              _controller = controller,
+          onMapCreated: _onMapCreated,
           onStyleLoadedCallback: _onStyleLoaded,
+          onMapClick: _dismissSelectedEvent,
           initialCameraPosition: const CameraPosition(
             target: LatLng(43.57, 1.464),
             zoom: 12,
@@ -493,11 +701,7 @@ class _LocateButton extends StatelessWidget {
                       color: colors.accentColor,
                     ),
                   )
-                : Icon(
-                    Icons.my_location,
-                    size: 22,
-                    color: colors.accentColor,
-                  ),
+                : Icon(Icons.my_location, size: 22, color: colors.accentColor),
           ),
         ),
       ),

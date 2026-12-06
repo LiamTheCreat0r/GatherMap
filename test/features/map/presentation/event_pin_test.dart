@@ -4,7 +4,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gathermap/core/theme/app_themes.dart';
@@ -19,7 +19,7 @@ CustomColors get _colors =>
 CustomTextStyles get _textStyles =>
     AppThemes.lightTheme.extension<CustomTextStyles>()!;
 
-const Color _accent = Color.fromARGB(255, 242, 100, 25);
+const Color _accent = Color.fromARGB(255, 255, 128, 0);
 
 /// Decodes a rendered pin PNG and reports whether any pixel carries the accent
 /// colour, proving the bitmap really contains the brand orange.

@@ -1,0 +1,26 @@
+# Launcher icons for every platform, generated from the logo in
+# assets/branding/. Regenerate after changing the logo with:
+#   dart run flutter_launcher_icons
+# (see tool/branding/generate_logo_assets.py for how the inputs are made)
+flutter_launcher_icons:
+  image_path: "assets/branding/gathermap_icon.png"
+
+  android: "ic_launcher"
+  min_sdk_android: 21
+  # Android 8+ adaptive icon: the mascot over the logo's cream sky. The
+  # foreground is already padded into the safe zone, hence no extra inset.
+  adaptive_icon_background: "#FFF4A3"
+  adaptive_icon_foreground: "assets/launcher/adaptive_foreground.png"
+  adaptive_icon_foreground_inset: 0
+  # Android 13+ themed icon (only the alpha channel is used).
+  adaptive_icon_monochrome: "assets/launcher/adaptive_foreground.png"
+
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#FFF4A3"
+
+  web:
+    generate: true
+    image_path: "assets/branding/gathermap_icon.png"
+    background_color: "#FFF4A3"
+    theme_color: "#FF8000"
