@@ -67,11 +67,7 @@ dev_dependencies:
     # rules and activating additional ones.
     flutter_lints: 6.0.0
     supabase_typegen: ^0.5.1
-
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
-
-# The following section is specific to Flutter packages.
+    flutter_launcher_icons: ^0.14.4
 flutter:
     # The following line ensures that the Material Icons font is
     # included with your application, so that you can use the icons in
