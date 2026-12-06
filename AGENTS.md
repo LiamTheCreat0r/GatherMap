@@ -65,7 +65,7 @@ Dependency rule inside a feature: `presentation → domain ← data`. Only
 
 ## Conventions
 
-- `STYLE_GUIDE.md` governs naming (files `snake_case`, classes `PascalCase`, members `camelCase`) and git: commits `Feat-(Description)` / `Fix-(Description)` / `Doc-(Description)`; branches `create-` / `update-` / `patch-`.
+- `STYLE_GUIDE.md` governs naming (files `snake_case`, classes `PascalCase`, members `camelCase`) and git: commits `Feat-(Description)` / `Fix-(Description)` / `Doc-(Description)`; branches `feat-(description)` / `fix-(description)`.
 - Lints come from `flutter_lints` via `analysis_options.yaml`; `build/` and platform dirs (`android/`, `ios/`, `web/`, …) are excluded from analysis.
 - `lib/core/logging/logs.dart` wraps `package:logging`; `lib/core/theme/` exposes colors/text styles as `ThemeExtension`s read through the `context.colors` / `context.textStyles` getters.
 - Shared presentation widgets (`SectionTitle`, `Avatar`, `AvatarRow`, `PageHeader`, `LoadingDots`, `AppPrimaryButton`/`AppSecondaryButton`/`AppErrorText`, `AppTextField`, `AppLogo`, `SplashScreen`) live in `lib/core/widgets/`; feature-specific ones stay under `features/<name>/presentation/widgets/`.
