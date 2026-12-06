@@ -1,3 +1,4 @@
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,4 +20,9 @@ Future<void> main() async {
   );
 
   runApp(const MyApp());
+
+  // Android and iOS drop the native launch screen on the first frame by
+  // themselves; the web one is an <img> in index.html that only goes once
+  // asked (after the next frame, so there is no blank flash). No-op elsewhere.
+  FlutterNativeSplash.remove();
 }

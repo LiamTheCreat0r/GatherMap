@@ -69,6 +69,7 @@ class _MapPageState extends State<MapPage> {
               children: [
                 PageHeader(
                   title: 'Carte',
+                  showLogo: true,
                   trailing: VisibilityToggle(
                     value: _visibility,
                     onChanged: (value) => setState(() => _visibility = value),

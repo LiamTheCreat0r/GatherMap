@@ -162,7 +162,7 @@ void main() {
     expect(
       activeFilter,
       const ColorFilter.mode(
-        Color.fromARGB(255, 242, 100, 25),
+        Color.fromARGB(255, 255, 128, 0),
         BlendMode.srcIn,
       ),
     );

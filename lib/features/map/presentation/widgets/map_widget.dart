@@ -328,7 +328,7 @@ class _MapState extends State<Map> {
         // A dot the size of a fingertip, ringed in white so it stays legible
         // over any basemap.
         circleRadius: 7,
-        circleColor: _hexColor(_colors?.accentColor ?? const Color(0xFFF26419)),
+        circleColor: _hexColor(_colors?.accentColor ?? const Color(0xFFFF8000)),
         circleStrokeWidth: 3,
         circleStrokeColor: '#FFFFFF',
         circleOpacity: 0.95,

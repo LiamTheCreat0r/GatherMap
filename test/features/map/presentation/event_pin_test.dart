@@ -19,7 +19,7 @@ CustomColors get _colors =>
 CustomTextStyles get _textStyles =>
     AppThemes.lightTheme.extension<CustomTextStyles>()!;
 
-const Color _accent = Color.fromARGB(255, 242, 100, 25);
+const Color _accent = Color.fromARGB(255, 255, 128, 0);
 
 /// Decodes a rendered pin PNG and reports whether any pixel carries the accent
 /// colour, proving the bitmap really contains the brand orange.

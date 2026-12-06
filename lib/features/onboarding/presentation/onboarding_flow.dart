@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -212,6 +213,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Welcome the new account with the mascot on the first step only.
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: AppLogo(size: 72),
+            ),
+            const SizedBox(height: 16),
             _stepIntro(
               'Faisons connaissance',
               'Votre nom et un pseudo unique pour vous retrouver entre amis.',

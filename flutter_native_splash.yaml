@@ -1,0 +1,18 @@
+# Native launch screen shown by the OS before Flutter draws its first frame.
+# Regenerate after changing it with:
+#   dart run flutter_native_splash:create
+# The colours match CustomColors.mainBackgroundColor (light/dark) and the logo
+# size matches SplashScreen, so the hand-off to Flutter is seamless.
+flutter_native_splash:
+  color: "#FFFFFF"
+  color_dark: "#12100F"
+  image: assets/launcher/splash.png
+
+  android_12:
+    color: "#FFFFFF"
+    color_dark: "#12100F"
+    image: assets/launcher/splash_android12.png
+
+  android: true
+  ios: true
+  web: true

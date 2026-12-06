@@ -142,7 +142,7 @@ class ChatPage extends StatelessWidget {
       backgroundColor: colors.mainBackgroundColor,
       body: Column(
         children: [
-          PageHeader(title: 'Messages', leading: null),
+          const PageHeader(title: 'Messages', showLogo: true),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),

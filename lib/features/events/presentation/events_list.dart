@@ -86,7 +86,7 @@ class _EventsListState extends State<EventsList> {
       backgroundColor: colors.mainBackgroundColor,
       body: Column(
         children: [
-          const PageHeader(title: 'Événements'),
+          const PageHeader(title: 'Événements', showLogo: true),
           Expanded(
             child: _EventsBody(
               onRefresh: _load,

@@ -6,6 +6,7 @@ import '../../../core/widgets/page_header.dart';
 import '../../../models/profile.dart';
 import '../../auth/presentation/auth_controller.dart';
 import 'profile_controller.dart';
+import 'widgets/about_footer.dart';
 
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
@@ -29,7 +30,7 @@ class _AccountPageState extends State<AccountPage> {
       backgroundColor: colors.mainBackgroundColor,
       body: Column(
         children: [
-          const PageHeader(title: 'Mon Compte'),
+          const PageHeader(title: 'Mon Compte', showLogo: true),
           Expanded(
             child: SingleChildScrollView(
               child: Column(
@@ -184,6 +185,9 @@ class _AccountPageState extends State<AccountPage> {
                     showChevron: false,
                     onTap: () => context.read<AuthController>().signOut(),
                   ),
+                  const SizedBox(height: 32),
+                  const AboutFooter(),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
