@@ -113,11 +113,24 @@ void main() {
     expect(find.text('Rooftop Party'), findsOneWidget);
     expect(find.text('À venir'), findsOneWidget);
     expect(find.textContaining('25 oct.'), findsOneWidget);
-    expect(find.text('Je viens'), findsOneWidget);
-    expect(find.text('Absent'), findsOneWidget);
     expect(find.textContaining('peut-être', findRichText: true), findsNothing);
-    expect(find.byKey(const ValueKey('rsvp-attend')), findsOneWidget);
-    expect(find.byKey(const ValueKey('rsvp-decline')), findsOneWidget);
+    // The answer counts are the RSVP buttons; there is no separate bar.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rsvp-attend')),
+        matching: find.text('2 présents', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rsvp-decline')),
+        matching: find.text('1 absent', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Je viens'), findsNothing);
+    expect(find.text('Absent'), findsNothing);
     expect(repository.requestedEventIds, ['evt-1']);
   });
 
@@ -374,8 +387,7 @@ void main() {
     expect(find.text('Marc'), findsOneWidget);
     expect(find.text('Présent'), findsNWidgets(2));
     expect(find.text('En attente'), findsOneWidget);
-    // One guest status pill plus the always-visible RSVP action button.
-    expect(find.text('Absent'), findsNWidgets(2));
+    expect(find.text('Absent'), findsOneWidget);
   });
 
   testWidgets('placeholder tabs render their empty state', (tester) async {
@@ -399,7 +411,7 @@ void main() {
     expect(find.text('Aucune photo'), findsOneWidget);
   });
 
-  testWidgets('RSVP buttons are tappable no-ops', (tester) async {
+  testWidgets('RSVP count buttons are tappable no-ops', (tester) async {
     final repository = _FakeGuestRepository(book: _book());
     final controller = EventGuestController(repository);
     addTearDown(controller.dispose);

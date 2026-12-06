@@ -37,9 +37,9 @@ extension on _DetailTab {
 ///
 /// Non-modal: it is placed in the map page's `Stack`, above the map, header and
 /// create-event button, so the map remains interactive behind it. It starts
-/// compact (title, date, RSVP counts and the action bar); dragging its handle
-/// expands it to fill the page body, while the detail content scrolls on its
-/// own without resizing the sheet.
+/// compact (title, date and the RSVP buttons, which show the answer counts);
+/// dragging its handle expands it to fill the page body, while the detail
+/// content scrolls on its own without resizing the sheet.
 class EventDetailSheet extends StatefulWidget {
   const EventDetailSheet({
     super.key,
@@ -292,9 +292,11 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                                     organizer: guestController.organizer,
                                     onClose: widget.onClose,
                                   ),
-                                  _RsvpChips(
+                                  _RsvpButtons(
                                     attending: guestController.attending,
                                     declined: guestController.declined,
+                                    onAttend: () {},
+                                    onDecline: () {},
                                   ),
                                 ],
                               ),
@@ -317,7 +319,6 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                           ],
                         ),
                       ),
-                      _RsvpActionBar(onAttend: () {}, onDecline: () {}),
                     ],
                   ),
                 ),
@@ -570,12 +571,22 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-/// Two RSVP count pills backed by the real invitation rows.
-class _RsvpChips extends StatelessWidget {
-  const _RsvpChips({required this.attending, required this.declined});
+/// The two RSVP answers, each a button showing how many guests gave it.
+///
+/// Tapping one is how the signed-in user answers. The callbacks are no-ops for
+/// now: the RSVP write is not wired yet.
+class _RsvpButtons extends StatelessWidget {
+  const _RsvpButtons({
+    required this.attending,
+    required this.declined,
+    required this.onAttend,
+    required this.onDecline,
+  });
 
   final int attending;
   final int declined;
+  final VoidCallback onAttend;
+  final VoidCallback onDecline;
 
   @override
   Widget build(BuildContext context) {
@@ -586,18 +597,24 @@ class _RsvpChips extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: _RsvpChip(
+            child: _RsvpButton(
+              key: const ValueKey('rsvp-attend'),
+              icon: Icons.check,
               count: attending,
-              label: 'présents',
+              label: attending == 1 ? 'présent' : 'présents',
               color: colors.successColor,
+              onTap: onAttend,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
-            child: _RsvpChip(
+            child: _RsvpButton(
+              key: const ValueKey('rsvp-decline'),
+              icon: Icons.close,
               count: declined,
-              label: 'absents',
+              label: declined == 1 ? 'absent' : 'absents',
               color: colors.dangerColor,
+              onTap: onDecline,
             ),
           ),
         ],
@@ -606,51 +623,75 @@ class _RsvpChips extends StatelessWidget {
   }
 }
 
-class _RsvpChip extends StatelessWidget {
-  const _RsvpChip({
+class _RsvpButton extends StatelessWidget {
+  const _RsvpButton({
+    super.key,
+    required this.icon,
     required this.count,
     required this.label,
     required this.color,
+    required this.onTap,
   });
 
+  final IconData icon;
   final int count;
   final String label;
   final Color color;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final textStyles = context.textStyles;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(999),
+      side: BorderSide(color: color, width: 1.5),
+    );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.11),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-      ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '$count',
-              style: textStyles.labelStyle.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
+    return Semantics(
+      button: true,
+      child: Material(
+        color: color.withValues(alpha: 0.16),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: color.withValues(alpha: 0.24),
+          highlightColor: color.withValues(alpha: 0.12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$count',
+                          style: textStyles.actionStyle.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' $label',
+                          style: textStyles.actionStyle.copyWith(
+                            color: color,
+                          ),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            TextSpan(
-              text: ' $label',
-              style: textStyles.legendStyle.copyWith(
-                color: color.withValues(alpha: 0.9),
-              ),
-            ),
-          ],
+          ),
         ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
       ),
     );
   }
@@ -1189,76 +1230,6 @@ class _EmptyTab extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Sticky bottom RSVP bar.
-///
-/// The callbacks are no-ops for now: there is no signed-in user or RSVP write
-/// wired yet, but the controls are present so the layout is complete.
-class _RsvpActionBar extends StatelessWidget {
-  const _RsvpActionBar({required this.onAttend, required this.onDecline});
-
-  final VoidCallback onAttend;
-  final VoidCallback onDecline;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textStyles = context.textStyles;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: colors.borderColor)),
-        color: colors.cardColor,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('rsvp-attend'),
-                onPressed: onAttend,
-                icon: const Icon(Icons.check, size: 18),
-                label: Text(
-                  'Je viens',
-                  style: textStyles.actionStyle.copyWith(color: Colors.white),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.successColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('rsvp-decline'),
-                onPressed: onDecline,
-                icon: const Icon(Icons.close, size: 18),
-                label: Text(
-                  'Absent',
-                  style: textStyles.actionStyle.copyWith(color: Colors.white),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.dangerColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
