@@ -56,7 +56,7 @@ class CustomColors extends ThemeExtension<CustomColors> {
     translucentSurfaceColor: Color.fromARGB(204, 255, 255, 255),
 
     // All Brand Colors
-    accentColor: Color.fromARGB(255, 242, 100, 25),
+    accentColor: Color.fromARGB(255, 255, 128, 0),
 
     // All Border Colors
     borderColor: Color.fromARGB(255, 229, 225, 219),
@@ -84,7 +84,7 @@ class CustomColors extends ThemeExtension<CustomColors> {
     translucentSurfaceColor: Color.fromARGB(229, 28, 25, 23),
 
     // All Brand Colors
-    accentColor: Color.fromARGB(255, 242, 100, 25),
+    accentColor: Color.fromARGB(255, 255, 128, 0),
 
     // All Border Colors
     borderColor: Color.fromARGB(255, 58, 51, 46),

@@ -9,7 +9,7 @@ extension ThemeContext on BuildContext {
 }
 
 class AppThemes {
-  static const Color primaryBrand = Color.fromARGB(255, 242, 100, 25);
+  static const Color primaryBrand = Color.fromARGB(255, 255, 128, 0);
 
   /// Current theme mode for the whole app.
   ///
