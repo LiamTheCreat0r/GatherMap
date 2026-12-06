@@ -37,7 +37,7 @@ Profile _profile({bool onboardingCompleted = true}) => Profile(
   profilePicture: null,
   privateAccount: false,
   onboardingCompleted: onboardingCompleted,
-  createdAt: null,
+  createdAt: DateTime(2026, 1, 1),
 );
 
 /// The gate on hand-built controllers, with a stub standing in for the app.

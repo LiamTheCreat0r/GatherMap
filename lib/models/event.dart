@@ -4,17 +4,18 @@
 import 'supadart_header.dart';
 
 class Event implements SupadartClass<Event> {
-  final String? id;
+  final String id;
   final String ownerId;
   final DateTime scheduledAt;
   final String location;
-  final DateTime? createdAt;
+  final DateTime createdAt;
   final String name;
   final String emojiIcon;
   final String color;
   final bool isPublic;
   final double? latitude;
   final double? longitude;
+  final String description;
 
   const Event({
     required this.id,
@@ -26,8 +27,9 @@ class Event implements SupadartClass<Event> {
     required this.emojiIcon,
     required this.color,
     required this.isPublic,
-    required this.latitude,
-    required this.longitude,
+    this.latitude,
+    this.longitude,
+    required this.description,
   });
 
   static String get schema_name => 'public';
@@ -43,6 +45,7 @@ class Event implements SupadartClass<Event> {
   static String get c_isPublic => 'is_public';
   static String get c_latitude => 'latitude';
   static String get c_longitude => 'longitude';
+  static String get c_description => 'description';
 
   static List<Event> converter(List<Map<String, dynamic>> data) {
     return data.map(Event.fromJson).toList();
@@ -64,6 +67,7 @@ class Event implements SupadartClass<Event> {
     bool? isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) {
     return {
       'id': ?id,
@@ -76,8 +80,9 @@ class Event implements SupadartClass<Event> {
       'emoji_icon': ?emojiIcon,
       'color': ?color,
       'is_public': ?isPublic,
-      'latitude': ?latitude,
-      'longitude': ?longitude,
+      if (latitude != null) 'latitude': latitude.toString(),
+      if (longitude != null) 'longitude': longitude.toString(),
+      'description': ?description,
     };
   }
 
@@ -93,6 +98,7 @@ class Event implements SupadartClass<Event> {
     required bool isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) {
     return _generateMap(
       id: id,
@@ -106,6 +112,7 @@ class Event implements SupadartClass<Event> {
       isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
+      description: description,
     );
   }
 
@@ -121,6 +128,7 @@ class Event implements SupadartClass<Event> {
     bool? isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) {
     return _generateMap(
       id: id,
@@ -134,6 +142,7 @@ class Event implements SupadartClass<Event> {
       isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
+      description: description,
     );
   }
 
@@ -155,11 +164,14 @@ class Event implements SupadartClass<Event> {
       color: jsonn['color'] != null ? jsonn['color'].toString() : '',
       isPublic: jsonn['is_public'] != null ? jsonn['is_public'] as bool : false,
       latitude: jsonn['latitude'] != null
-          ? (jsonn['latitude'] as num).toDouble()
+          ? double.parse(jsonn['latitude'].toString())
           : null,
       longitude: jsonn['longitude'] != null
-          ? (jsonn['longitude'] as num).toDouble()
+          ? double.parse(jsonn['longitude'].toString())
           : null,
+      description: jsonn['description'] != null
+          ? jsonn['description'].toString()
+          : '',
     );
   }
 
@@ -176,6 +188,7 @@ class Event implements SupadartClass<Event> {
       isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
+      description: description,
     );
   }
 }

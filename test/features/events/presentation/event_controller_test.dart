@@ -181,6 +181,27 @@ void main() {
       expect(controller.selected?.id, 'created-id');
     });
 
+    test('events is the same instance until the list changes', () async {
+      final repository = _FakeEventRepository(
+        events: [_event('a', DateTime(2026, 10, 20))],
+      );
+      final controller = EventController(repository);
+      addTearDown(controller.dispose);
+      await controller.fetch();
+
+      final first = controller.events;
+      expect(identical(controller.events, first), isTrue);
+      expect(
+        () => first.add(_event('b', DateTime(2026, 10, 21))),
+        throwsUnsupportedError,
+      );
+
+      await controller.remove('a');
+
+      expect(identical(controller.events, first), isFalse);
+      expect(controller.events, isEmpty);
+    });
+
     test('a failing fetch records the error instead of throwing', () async {
       final controller = EventController(
         _FakeEventRepository(failure: StateError('offline')),

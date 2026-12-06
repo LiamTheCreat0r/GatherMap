@@ -19,9 +19,24 @@ class EventController extends BaseController {
   List<Event> _events = const [];
   Event? _selected;
 
+  /// Read-only copy of [_events] handed out by [events], and the list it was
+  /// made from. Rebuilt only once [_events] is replaced.
+  List<Event> _eventsView = const [];
+  List<Event> _eventsViewSource = const [];
+
   /// Events currently held by the controller, in no guaranteed order —
   /// sort them through [upcomingAndPast] or your own comparator.
-  List<Event> get events => List.unmodifiable(_events);
+  ///
+  /// Returns the same instance until the list changes, so callers can detect
+  /// a change with `identical` (the map does, to avoid re-uploading its pins
+  /// on every rebuild).
+  List<Event> get events {
+    if (!identical(_eventsViewSource, _events)) {
+      _eventsViewSource = _events;
+      _eventsView = List.unmodifiable(_events);
+    }
+    return _eventsView;
+  }
 
   /// The event loaded last by [fetchById], [create] or [update].
   Event? get selected => _selected;
@@ -90,6 +105,9 @@ class EventController extends BaseController {
     String? emojiIcon,
     String? color,
     bool? isPublic,
+    double? latitude,
+    double? longitude,
+    String? description,
   }) => runQuery<Event?>(() async {
     final updated = await _repository.update(
       id,
@@ -100,6 +118,9 @@ class EventController extends BaseController {
         emojiIcon: emojiIcon,
         color: color,
         isPublic: isPublic,
+        latitude: latitude,
+        longitude: longitude,
+        description: description,
       ),
     );
     if (updated == null) return null;

@@ -22,7 +22,7 @@ class EventGuestMapper {
         : (username.isNotEmpty ? username : 'Invité');
 
     return EventPerson(
-      id: source.id ?? '',
+      id: source.id,
       displayName: displayName,
       username: username,
       profilePicture: source.profilePicture,
@@ -40,7 +40,7 @@ class EventGuestMapper {
   }) {
     final profilesById = <String, row.Profile>{
       for (final profile in profiles)
-        if (profile.id != null && profile.id!.isNotEmpty) profile.id!: profile,
+        if (profile.id.isNotEmpty) profile.id: profile,
     };
 
     EventPerson personFor(String userId) {

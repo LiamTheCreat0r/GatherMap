@@ -141,7 +141,8 @@ schemas:
 ```
 
 A table mapping there — for example `profiles: Profile` (see `mappings:` in
-`supadart.yaml`) — decides the class name and the accessor (`client.profile`).
+`supadart.yaml`) — decides the class name. The accessor keeps the table name
+(`client.profiles`).
 
 Regenerate:
 
@@ -157,6 +158,13 @@ supadart --init
 
 # generate from schemas other than public (the first keeps plain names)
 supadart --schema public,inventory
+```
+
+Then apply the analyzer's fixes to the output, which `flutter analyze` (and so
+CI) would otherwise flag:
+
+```bash
+dart fix --apply lib/models
 ```
 
 Each generated table exposes a row class (`Event` with typed fields),

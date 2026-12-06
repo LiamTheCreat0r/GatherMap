@@ -4,7 +4,7 @@
 import 'supadart_header.dart';
 
 class Profile implements SupadartClass<Profile> {
-  final String? id;
+  final String id;
   final String? username;
   final String name;
   final String surname;
@@ -13,16 +13,16 @@ class Profile implements SupadartClass<Profile> {
   final String? profilePicture;
   final bool privateAccount;
   final bool onboardingCompleted;
-  final DateTime? createdAt;
+  final DateTime createdAt;
 
   const Profile({
     required this.id,
-    required this.username,
+    this.username,
     required this.name,
     required this.surname,
-    required this.birthdate,
-    required this.city,
-    required this.profilePicture,
+    this.birthdate,
+    this.city,
+    this.profilePicture,
     required this.privateAccount,
     required this.onboardingCompleted,
     required this.createdAt,
@@ -130,9 +130,7 @@ class Profile implements SupadartClass<Profile> {
   factory Profile.fromJson(Map<String, dynamic> jsonn) {
     return Profile(
       id: jsonn['id'] != null ? jsonn['id'].toString() : '',
-      username: jsonn['username'] != null
-          ? jsonn['username'].toString()
-          : null,
+      username: jsonn['username'] != null ? jsonn['username'].toString() : null,
       name: jsonn['name'] != null ? jsonn['name'].toString() : '',
       surname: jsonn['surname'] != null ? jsonn['surname'].toString() : '',
       birthdate: jsonn['birthdate'] != null
@@ -150,7 +148,7 @@ class Profile implements SupadartClass<Profile> {
           : false,
       createdAt: jsonn['created_at'] != null
           ? DateTime.parse(jsonn['created_at'].toString())
-          : null,
+          : DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
 

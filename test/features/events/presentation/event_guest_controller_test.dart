@@ -80,11 +80,44 @@ void main() {
 
     await controller.loadFor(_event());
 
-    expect(controller.attending, 2);
+    // The organiser plus the two guests who said yes.
+    expect(controller.attending, 3);
     expect(controller.maybe, 1);
     expect(controller.declined, 1);
     expect(controller.organizer?.displayName, 'Maya Chen');
     expect(controller.status, ControllerStatus.ready);
+  });
+
+  test('the organiser counts as coming before the guests load', () {
+    final controller = EventGuestController(_DeferredGuestRepository());
+    addTearDown(controller.dispose);
+
+    controller.loadFor(_event());
+
+    expect(controller.attending, 1);
+  });
+
+  test('an organiser with an invitation row is counted once', () async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(
+        book: EventGuestBook(
+          organizer: _person('Maya Chen', id: 'owner-1'),
+          guests: [
+            EventGuest(
+              person: _person('Maya Chen', id: 'owner-1'),
+              accepted: false,
+            ),
+            EventGuest(person: _person('Léa'), accepted: true),
+          ],
+        ),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.loadFor(_event());
+
+    expect(controller.attending, 2);
+    expect(controller.declined, 0);
   });
 
   test('a failed load lands in status/error instead of throwing', () async {

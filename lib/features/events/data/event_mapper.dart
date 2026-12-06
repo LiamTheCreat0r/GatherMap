@@ -12,7 +12,7 @@ class EventMapper {
 
   /// Domain [Event] from one generated row.
   Event toEntity(row.Event source) => Event(
-    id: source.id ?? '',
+    id: source.id,
     ownerId: source.ownerId,
     scheduledAt: source.scheduledAt,
     location: source.location,
@@ -23,6 +23,7 @@ class EventMapper {
     isPublic: source.isPublic,
     latitude: source.latitude,
     longitude: source.longitude,
+    description: source.description,
   );
 
   /// Insert payload for [draft], ready for `client.event.insert(...)`.
@@ -46,5 +47,8 @@ class EventMapper {
     emojiIcon: patch.emojiIcon,
     color: patch.color,
     isPublic: patch.isPublic,
+    latitude: patch.latitude,
+    longitude: patch.longitude,
+    description: patch.description,
   );
 }
