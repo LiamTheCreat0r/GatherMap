@@ -27,11 +27,13 @@ Future<Event?> showCreateEventDialog(
 
 /// Floating, rounded create-event form shown over the map.
 ///
-/// The form starts blank and every field is required: submitting validates
-/// them inline and, when complete, inserts the event through [EventController]
-/// and pops with the created row. Colours and text styles come from the
-/// [CustomColors] and [CustomTextStyles] theme extensions, so light and dark
-/// mode are handled by the active theme with no branching here.
+/// The form starts blank apart from the icon, which defaults to
+/// [defaultEventEmoji] so the organiser never has to pick one. Name, date and
+/// place are required: submitting validates them inline and, when complete,
+/// inserts the event through [EventController] and pops with the created row.
+/// Colours and text styles come from the [CustomColors] and [CustomTextStyles]
+/// theme extensions, so light and dark mode are handled by the active theme
+/// with no branching here.
 class CreateEventDialog extends StatefulWidget {
   const CreateEventDialog({super.key, this.addressService});
 
@@ -51,8 +53,9 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   AddressSearch get _addressService =>
       widget.addressService ?? context.read<AddressSearch>();
 
-  /// Selected event icon; empty means none chosen yet.
-  String _emoji = '';
+  /// Selected event icon. Starts at [defaultEventEmoji]; the organiser can
+  /// pick another here or change it later.
+  String _emoji = defaultEventEmoji;
 
   /// Address chosen from the autocomplete (or typed freely).
   String _location = '';
@@ -76,7 +79,6 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   String? _nameError;
   String? _dateError;
   String? _locationError;
-  String? _emojiError;
 
   /// Message shown when the insert itself fails.
   String? _submitError;
@@ -95,10 +97,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
       builder: (_) => _EmojiPickerSheet(current: _emoji),
     );
     if (picked == null) return;
-    setState(() {
-      _emoji = picked;
-      _emojiError = null;
-    });
+    setState(() => _emoji = picked);
   }
 
   Future<void> _pickDate() async {
@@ -149,16 +148,14 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
     final nameMissing = name.isEmpty;
     final dateMissing = _scheduledAt == null;
     final locationMissing = location.isEmpty;
-    final emojiMissing = _emoji.isEmpty;
 
     setState(() {
       _nameError = nameMissing ? 'Le nom est requis.' : null;
       _dateError = dateMissing ? 'La date et l\'heure sont requises.' : null;
       _locationError = locationMissing ? 'Le lieu est requis.' : null;
-      _emojiError = emojiMissing ? 'Choisissez une icône.' : null;
     });
 
-    if (nameMissing || dateMissing || locationMissing || emojiMissing) return;
+    if (nameMissing || dateMissing || locationMissing) return;
 
     setState(() {
       _isSubmitting = true;
@@ -270,19 +267,10 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                         const SizedBox(width: 12),
                         // Small square, bottom-aligned with the name input,
                         // holding the event's emoji icon.
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            _EmojiField(
-                              emoji: _emoji,
-                              colors: colors,
-                              onTap: _pickEmoji,
-                            ),
-                            if (_emojiError != null) ...[
-                              const SizedBox(height: 4),
-                              _FieldError(message: _emojiError!),
-                            ],
-                          ],
+                        _EmojiField(
+                          emoji: _emoji,
+                          colors: colors,
+                          onTap: _pickEmoji,
                         ),
                       ],
                     ),
@@ -623,6 +611,9 @@ class _AddressFieldState extends State<_AddressField> {
   }
 }
 
+/// Icon a new event starts with, so creating one never requires a pick.
+const String defaultEventEmoji = '🎉';
+
 /// Curated set of event/party emojis offered by the picker.
 ///
 /// Kept small and hand-picked so the grid stays on-theme and needs no extra
@@ -662,7 +653,7 @@ class _EmojiField extends StatelessWidget {
     required this.onTap,
   });
 
-  /// Currently selected emoji, or an empty string for none.
+  /// Currently selected emoji.
   final String emoji;
   final CustomColors colors;
   final VoidCallback onTap;
@@ -684,13 +675,7 @@ class _EmojiField extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: colors.borderColor, width: 1),
           ),
-          child: emoji.isEmpty
-              ? Icon(
-                  Icons.emoji_emotions_outlined,
-                  size: 22,
-                  color: colors.secondaryTextColor,
-                )
-              : Text(emoji, style: const TextStyle(fontSize: 22, height: 1.2)),
+          child: Text(emoji, style: const TextStyle(fontSize: 22, height: 1.2)),
         ),
       ),
     );
