@@ -60,6 +60,9 @@ dependencies:
     # dependency because the web splash is only taken down from Dart.
     flutter_native_splash: ^2.4.8
 
+    # app version shown under the logo on the account page
+    package_info_plus: ^10.2.2
+
 dev_dependencies:
     flutter_test:
         sdk: flutter
