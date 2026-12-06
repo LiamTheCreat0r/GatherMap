@@ -503,6 +503,25 @@ void main() {
     );
   });
 
+  testWidgets('the overview has no emoji banner', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_harness(_event(), controller));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('event-detail-handle')),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+
+    // Only the header's emoji; the overview starts with « À PROPOS ».
+    expect(find.text('🎉'), findsOneWidget);
+    expect(find.text('À PROPOS'), findsOneWidget);
+  });
+
   testWidgets('close button calls onClose', (tester) async {
     final controller = EventGuestController(
       _FakeGuestRepository(book: _book()),

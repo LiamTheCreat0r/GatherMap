@@ -810,8 +810,6 @@ class _OverviewTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _HeroCard(event: event, accent: accent, colors: colors),
-        const SizedBox(height: 14),
         _SectionCard(
           label: 'À PROPOS',
           colors: colors,
@@ -879,44 +877,6 @@ class _OverviewTab extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Colour-tinted banner that stands in for a hero photo until events carry one.
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
-    required this.event,
-    required this.accent,
-    required this.colors,
-  });
-
-  final Event event;
-  final Color accent;
-  final CustomColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 148,
-      width: double.infinity,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.borderColor),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            accent.withValues(alpha: 0.55),
-            colors.secondarySurfaceColor,
-          ],
-        ),
-      ),
-      child: Text(
-        event.emojiIcon.isEmpty ? '📅' : event.emojiIcon,
-        style: const TextStyle(fontSize: 56, height: 1.2),
-      ),
     );
   }
 }
