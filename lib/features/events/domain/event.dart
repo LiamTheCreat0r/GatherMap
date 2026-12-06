@@ -16,6 +16,7 @@ class Event {
     required this.isPublic,
     required this.latitude,
     required this.longitude,
+    this.description = '',
   });
 
   /// Row id; empty until the insert lands and the database assigns one.
@@ -50,6 +51,9 @@ class Event {
 
   /// Longitude of the pinned position, or `null` for a free-typed location.
   final double? longitude;
+
+  /// Free text shown under « À propos »; empty when the organiser wrote none.
+  final String description;
 
   /// Whether this event has coordinates to pin on the map.
   bool get isPinnable => latitude != null && longitude != null && id.isNotEmpty;

@@ -107,6 +107,7 @@ class EventController extends BaseController {
     bool? isPublic,
     double? latitude,
     double? longitude,
+    String? description,
   }) => runQuery<Event?>(() async {
     final updated = await _repository.update(
       id,
@@ -119,6 +120,7 @@ class EventController extends BaseController {
         isPublic: isPublic,
         latitude: latitude,
         longitude: longitude,
+        description: description,
       ),
     );
     if (updated == null) return null;

@@ -16,7 +16,7 @@ row.Event _row({String id = 'evt-1', String color = '#FF5A1F'}) => row.Event(
   isPublic: true,
   latitude: 43.6045,
   longitude: 1.4442,
-  description: '',
+  description: 'Ramenez vos verres !',
 );
 
 void main() {
@@ -37,6 +37,7 @@ void main() {
       expect(entity.isPublic, isTrue);
       expect(entity.latitude, 43.6045);
       expect(entity.longitude, 1.4442);
+      expect(entity.description, 'Ramenez vos verres !');
     });
 
     test('falls back to an empty id when the row carries none', () {
@@ -79,6 +80,16 @@ void main() {
       expect(payload.containsKey('scheduled_at'), isFalse);
       expect(payload.containsKey('is_public'), isFalse);
       expect(payload.containsKey('latitude'), isFalse);
+    });
+
+    test('carries a description, including an empty one that clears it', () {
+      expect(
+        mapper.toUpdate(const EventPatch(description: 'Dress code: blanc')),
+        {'description': 'Dress code: blanc'},
+      );
+      expect(mapper.toUpdate(const EventPatch(description: '')), {
+        'description': '',
+      });
     });
 
     test('carries the coordinates of a new place', () {

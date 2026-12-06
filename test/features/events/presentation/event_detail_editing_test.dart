@@ -18,6 +18,7 @@ Event _event({
   DateTime? scheduledAt,
   double? latitude = 43.6045,
   double? longitude = 1.4442,
+  String description = '',
 }) => Event(
   id: 'evt-1',
   ownerId: 'owner-1',
@@ -30,6 +31,7 @@ Event _event({
   isPublic: isPublic,
   latitude: latitude,
   longitude: longitude,
+  description: description,
 );
 
 /// Applies patches to one in-memory event and records them.
@@ -53,6 +55,7 @@ class _EditableEvents implements EventRepository {
       scheduledAt: patch.scheduledAt ?? old.scheduledAt,
       latitude: patch.latitude ?? old.latitude,
       longitude: patch.longitude ?? old.longitude,
+      description: patch.description ?? old.description,
     );
     return stored;
   }
@@ -148,6 +151,34 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('event-edit-location')));
     await tester.pumpAndSettle();
     expect(find.text('Modifier le lieu'), findsNothing);
+  });
+
+  testWidgets('the organiser writes the description', (tester) async {
+    await pumpSheet(tester);
+    expect(find.text('Ajoutez une description pour vos invités.'), findsOne);
+
+    await tester.tap(find.byKey(const ValueKey('event-edit-description')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('event-description-field')),
+      '  Ramenez vos verres !  ',
+    );
+    await tester.tap(find.byKey(const ValueKey('event-description-save')));
+    await tester.pumpAndSettle();
+
+    expect(repository.patches.single.description, 'Ramenez vos verres !');
+    expect(find.text('Ramenez vos verres !'), findsOneWidget);
+  });
+
+  testWidgets('a guest reads the description without editing it', (
+    tester,
+  ) async {
+    await pumpSheet(tester, currentUserId: 'lea');
+
+    expect(find.text('Aucune description pour cet événement.'), findsOne);
+    await tester.tap(find.byKey(const ValueKey('event-edit-description')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('event-description-field')), findsNothing);
   });
 
   testWidgets('the organiser switches the visibility', (tester) async {

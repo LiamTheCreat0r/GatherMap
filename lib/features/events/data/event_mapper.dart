@@ -23,6 +23,7 @@ class EventMapper {
     isPublic: source.isPublic,
     latitude: source.latitude,
     longitude: source.longitude,
+    description: source.description,
   );
 
   /// Insert payload for [draft], ready for `client.event.insert(...)`.
@@ -48,5 +49,6 @@ class EventMapper {
     isPublic: patch.isPublic,
     latitude: patch.latitude,
     longitude: patch.longitude,
+    description: patch.description,
   );
 }

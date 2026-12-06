@@ -240,6 +240,16 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     );
   }
 
+  /// Asks for the « À propos » text.
+  Future<void> _editDescription(Event event) async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => _DescriptionEditor(initialValue: event.description),
+    );
+    if (text == null || text == event.description || !mounted) return;
+    await _save((events) => events.update(event.id, description: text));
+  }
+
   /// Asks for a new place, picked from the geocoder so the pin can move.
   Future<void> _editLocation(Event event) async {
     final picked = await showDialog<AddressSuggestion>(
@@ -441,6 +451,7 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         textStyles: textStyles,
         // Only the organiser may change their event (the `event_update_own`
         // policy enforces it too).
+        onEditDescription: isOrganizer ? () => _editDescription(event) : null,
         onEditLocation: isOrganizer ? () => _editLocation(event) : null,
         onEditSchedule: isOrganizer ? () => _editSchedule(event) : null,
         onSetPublic: isOrganizer
@@ -891,6 +902,7 @@ class _OverviewTab extends StatelessWidget {
     required this.accent,
     required this.colors,
     required this.textStyles,
+    this.onEditDescription,
     this.onEditLocation,
     this.onEditSchedule,
     this.onSetPublic,
@@ -903,6 +915,7 @@ class _OverviewTab extends StatelessWidget {
 
   /// Edit actions, set only for the organiser; `null` leaves a section
   /// read-only.
+  final VoidCallback? onEditDescription;
   final VoidCallback? onEditLocation;
   final VoidCallback? onEditSchedule;
   final ValueChanged<bool>? onSetPublic;
@@ -916,15 +929,26 @@ class _OverviewTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionCard(
+          key: const ValueKey('event-edit-description'),
           label: 'À PROPOS',
           colors: colors,
           textStyles: textStyles,
-          child: Text(
-            'Aucune description pour cet événement.',
-            style: textStyles.bodyTextStyle.copyWith(
-              color: colors.secondaryTextColor,
-            ),
-          ),
+          onTap: onEditDescription,
+          child: event.description.trim().isEmpty
+              ? Text(
+                  onEditDescription == null
+                      ? 'Aucune description pour cet événement.'
+                      : 'Ajoutez une description pour vos invités.',
+                  style: textStyles.bodyTextStyle.copyWith(
+                    color: colors.secondaryTextColor,
+                  ),
+                )
+              : Text(
+                  event.description,
+                  style: textStyles.bodyTextStyle.copyWith(
+                    color: colors.primaryTextColor,
+                  ),
+                ),
         ),
         const SizedBox(height: 12),
         _SectionCard(
@@ -1405,6 +1429,77 @@ class _EmptyTab extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Dialog asking the organiser for their event's « À propos » text.
+///
+/// Pops with the trimmed text (empty clears it), or `null` when cancelled.
+class _DescriptionEditor extends StatefulWidget {
+  const _DescriptionEditor({required this.initialValue});
+
+  final String initialValue;
+
+  @override
+  State<_DescriptionEditor> createState() => _DescriptionEditorState();
+}
+
+class _DescriptionEditorState extends State<_DescriptionEditor> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+
+    return AlertDialog(
+      backgroundColor: colors.cardColor,
+      title: Text(
+        'À propos',
+        style: textStyles.subTitleStyle.copyWith(
+          color: colors.primaryTextColor,
+        ),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: TextField(
+          key: const ValueKey('event-description-field'),
+          controller: _text,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 8,
+          maxLength: 1000,
+          textCapitalization: TextCapitalization.sentences,
+          style: textStyles.bodyTextStyle.copyWith(
+            color: colors.primaryTextColor,
+          ),
+          decoration: eventInputDecoration(
+            colors,
+            'Programme, dress code, ce qu’il faut savoir…',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          key: const ValueKey('event-description-save'),
+          onPressed: () => Navigator.pop(context, _text.text.trim()),
+          style: FilledButton.styleFrom(backgroundColor: colors.accentColor),
+          child: const Text('Enregistrer'),
+        ),
+      ],
     );
   }
 }
