@@ -44,7 +44,7 @@ class _AboutFooterState extends State<AboutFooter> {
         children: [
           const AppLogo(size: 48),
           const SizedBox(height: 8),
-          Text('GatherMap', style: legend),
+          Text('Gathermap', style: legend),
           FutureBuilder<String>(
             future: _version,
             builder: (context, snapshot) {

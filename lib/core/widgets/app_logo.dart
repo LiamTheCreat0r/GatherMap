@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The GatherMap mascot: the orange pin with eyes standing in its ring.
+/// The Gathermap mascot: the orange pin with eyes standing in its ring.
 ///
 /// Drawn from a transparent, square image (`assets/branding/`), so it sits on
 /// any background. Pass [color] to recolour the whole mascot, e.g. white on the
@@ -18,7 +18,7 @@ class AppLogo extends StatelessWidget {
   final Color? color;
 
   /// Read by screen readers; `null` hides the logo from them, which suits it
-  /// sitting next to the "GatherMap" wordmark or a page title.
+  /// sitting next to the "Gathermap" wordmark or a page title.
   final String? semanticLabel;
 
   @override

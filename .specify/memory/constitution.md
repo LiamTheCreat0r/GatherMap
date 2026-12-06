@@ -8,9 +8,9 @@ Sync Impact Report
 - Deferred: none
 -->
 
-# GatherMap Constitution
+# Gathermap Constitution
 
-GatherMap is a Flutter app (Dart SDK `^3.11.4`, Flutter stable) backed by Supabase. Runtime
+Gathermap is a Flutter app (Dart SDK `^3.11.4`, Flutter stable) backed by Supabase. Runtime
 guidance for agents lives in `AGENTS.md`; naming and git rules live in `STYLE_GUIDE.md`. This
 constitution states the rules that every spec, plan and task must respect.
 

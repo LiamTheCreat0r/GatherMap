@@ -101,7 +101,7 @@ class _LoginPageState extends State<LoginPage> {
                     const Center(child: AppLogo(size: 96)),
                     const SizedBox(height: 12),
                     Text(
-                      'GatherMap',
+                      'Gathermap',
                       textAlign: TextAlign.center,
                       style: textStyles.pageTitleStyle.copyWith(
                         color: colors.accentColor,

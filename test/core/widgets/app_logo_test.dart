@@ -43,10 +43,10 @@ void main() {
   testWidgets('is hidden from screen readers without a label', (tester) async {
     final semantics = tester.ensureSemantics();
     await _pump(tester, const AppLogo());
-    expect(find.bySemanticsLabel('GatherMap'), findsNothing);
+    expect(find.bySemanticsLabel('Gathermap'), findsNothing);
 
-    await _pump(tester, const AppLogo(semanticLabel: 'GatherMap'));
-    expect(find.bySemanticsLabel('GatherMap'), findsOneWidget);
+    await _pump(tester, const AppLogo(semanticLabel: 'Gathermap'));
+    expect(find.bySemanticsLabel('Gathermap'), findsOneWidget);
     semantics.dispose();
   });
 }
