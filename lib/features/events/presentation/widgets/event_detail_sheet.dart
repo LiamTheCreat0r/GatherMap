@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -79,6 +80,10 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   /// size as already left behind.
   static const double _snapTolerance = 0.02;
 
+  /// Critically damped, so a released sheet settles without bouncing.
+  static final SpringDescription _settleSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 500, ratio: 1);
+
   late final AnimationController _sheetAnimation;
 
   /// Scrolls only the panel content; it never resizes the sheet.
@@ -140,22 +145,31 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   /// A flick moves to the next snap size in its direction, like the Google
   /// Maps place sheet, so the sheet can be thrown open without dragging it
   /// past halfway. A slow release snaps to the nearest size instead.
-  void _onHandleDragEnd(DragEndDetails details) {
+  ///
+  /// The sheet then springs to that size starting at the finger's release
+  /// speed, so a throw keeps its momentum instead of restarting from rest.
+  void _onHandleDragEnd(DragEndDetails details, double availableHeight) {
     if (_isDismissing) return;
 
-    final target = _releaseTarget(
-      _sheetAnimation.value,
-      details.velocity.pixelsPerSecond.dy,
-    );
+    final velocity = details.velocity.pixelsPerSecond.dy;
+    final target = _releaseTarget(_sheetAnimation.value, velocity);
     if (target == null) {
       _dismiss();
       return;
     }
 
-    _sheetAnimation.animateTo(
-      target,
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
+    // Downward pixels per second → sheet-size fractions per second, growing
+    // upward like the size does.
+    final sizeVelocity = availableHeight > 0
+        ? -velocity / availableHeight
+        : 0.0;
+    _sheetAnimation.animateWith(
+      SpringSimulation(
+        _settleSpring,
+        _sheetAnimation.value,
+        target,
+        sizeVelocity,
+      ),
     );
   }
 
@@ -243,7 +257,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                         onVerticalDragStart: (_) => _sheetAnimation.stop(),
                         onVerticalDragUpdate: (details) =>
                             _onHandleDragUpdate(details, availableHeight),
-                        onVerticalDragEnd: _onHandleDragEnd,
+                        onVerticalDragEnd: (details) =>
+                            _onHandleDragEnd(details, availableHeight),
                         child: const SizedBox(
                           width: double.infinity,
                           child: _DragHandle(),
@@ -265,7 +280,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                                   _sheetAnimation.stop(),
                               onVerticalDragUpdate: (details) =>
                                   _onHandleDragUpdate(details, availableHeight),
-                              onVerticalDragEnd: _onHandleDragEnd,
+                              onVerticalDragEnd: (details) =>
+                                  _onHandleDragEnd(details, availableHeight),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
