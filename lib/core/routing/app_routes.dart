@@ -15,6 +15,7 @@ class AppRoutes {
 
   // Detail routes — the bottom navigation is hidden on these.
   static const String eventDetail = '/events/:id';
+  static const String settings = '/settings';
 
   // Auth routes — pushed over the gate, never inside the navigation shell.
   static const String login = '/login';
@@ -25,15 +26,18 @@ class AppRoutes {
   ///
   /// Add a pattern here (for example `'/settings/edit'`) and the navigation
   /// bar will automatically disappear while that route is on top.
-  static const List<String> hiddenNavRoutes = [eventDetail];
+  static const List<String> hiddenNavRoutes = [eventDetail, settings];
 
-  /// Builds the routes that are pushed by name.
+  /// Builds the core routes that are pushed by name.
   ///
   /// The four tab pages are hosted directly by the navigation shell and are not
   /// pushed, and the auth screens are opened with their own [MaterialPageRoute]
-  /// from the login page, so this handles the detail routes only.
+  /// from the login page, so this handles the event detail route only. Routes
+  /// to feature pages, such as [settings], are built by `onGenerateAppRoute`
+  /// in `lib/app/app.dart`, which falls back to this.
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
-    if (isNavHidden(settings.name)) {
+    final name = settings.name;
+    if (name != null && _matches(eventDetail, name)) {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const EventDetailPlaceholder(),

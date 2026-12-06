@@ -54,6 +54,7 @@ void main() {
 
     expect(dependencies.eventRepository, isNotNull);
     expect(dependencies.eventGuestRepository, isNotNull);
+    expect(dependencies.friendRepository, isNotNull);
   });
 
   test('a controller can be built without a Supabase client', () {

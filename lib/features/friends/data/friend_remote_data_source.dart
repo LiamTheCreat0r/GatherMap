@@ -1,0 +1,89 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../data/supabase/supabase_service.dart';
+import '../../../models/friend.dart' as friend;
+import '../../../models/profile.dart' as row;
+import '../../../models/supadart_header.dart';
+import '../domain/friendship.dart';
+import 'people_search_query.dart';
+
+/// Raw `friend` + `profiles` access for the friends feature.
+///
+/// Returns generated rows only; [FriendMapper] turns them into domain types,
+/// so the generated classes never leave `data/`.
+class FriendRemoteDataSource {
+  FriendRemoteDataSource(this._service);
+
+  final SupabaseService _service;
+
+  /// The Supabase client every query runs against.
+  SupabaseClient get client => _service.client;
+
+  /// Profiles matching any word of [query], minus [excludeId] and anyone who
+  /// has not finished onboarding (no username yet, nothing to show).
+  Future<List<row.Profile>> searchProfiles(
+    PeopleSearchQuery query, {
+    required String excludeId,
+    required int limit,
+  }) async {
+    final rows = await client.profile
+        .select()
+        .or(query.orFilter)
+        .neq(row.Profile.c_id, excludeId)
+        .eq(row.Profile.c_onboardingCompleted, true)
+        .order(row.Profile.c_username)
+        .limit(limit);
+    return row.Profile.converter(rows);
+  }
+
+  /// Profiles whose ids are in [ids]. Returns an empty list for an empty input
+  /// instead of issuing a query with an invalid `in` filter.
+  Future<List<row.Profile>> fetchProfilesByIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final rows = await client.profile.select().inFilter(row.Profile.c_id, ids);
+    return row.Profile.converter(rows);
+  }
+
+  /// Every row where [userId] is either side, newest first.
+  Future<List<friend.Friend>> fetchFriendships(String userId) async {
+    final rows = await client.friend
+        .select()
+        .or(
+          '${friend.Friend.c_userId1}.eq.$userId,'
+          '${friend.Friend.c_userId2}.eq.$userId',
+        )
+        .order(friend.Friend.c_friendsSince, ascending: false);
+    return friend.Friend.converter(rows);
+  }
+
+  /// Inserts a pending request from [from] to [to].
+  Future<friend.Friend> insertRequest({
+    required String from,
+    required String to,
+  }) async {
+    final rows = await client.friend
+        .insert(
+          friend.Friend.insert(userId1: from, userId2: to, status: 'pending'),
+        )
+        .select();
+    return friend.Friend.converterSingle(rows.single);
+  }
+
+  /// Marks [id] accepted. RLS only lets the addressee do it; a refused update
+  /// matches no row, which surfaces as a [FriendshipException].
+  Future<friend.Friend> accept(String id) async {
+    final rows = await client.friend
+        .update(friend.Friend.update(status: 'accepted'))
+        .eq(friend.Friend.c_id, id)
+        .select();
+    if (rows.isEmpty) {
+      throw const FriendshipException('Cette demande n’existe plus.');
+    }
+    return friend.Friend.converterSingle(rows.single);
+  }
+
+  /// Deletes the row [id].
+  Future<void> delete(String id) async {
+    await client.friend.delete().eq(friend.Friend.c_id, id);
+  }
+}

@@ -8,12 +8,14 @@ class Friend implements SupadartClass<Friend> {
   final DateTime? friendsSince;
   final String userId1;
   final String userId2;
+  final String status;
 
   const Friend({
     required this.id,
     required this.friendsSince,
     required this.userId1,
     required this.userId2,
+    required this.status,
   });
 
   static String get schema_name => 'public';
@@ -22,6 +24,7 @@ class Friend implements SupadartClass<Friend> {
   static String get c_friendsSince => 'friends_since';
   static String get c_userId1 => 'user_id_1';
   static String get c_userId2 => 'user_id_2';
+  static String get c_status => 'status';
 
   static List<Friend> converter(List<Map<String, dynamic>> data) {
     return data.map(Friend.fromJson).toList();
@@ -36,6 +39,7 @@ class Friend implements SupadartClass<Friend> {
     DateTime? friendsSince,
     String? userId1,
     String? userId2,
+    String? status,
   }) {
     return {
       'id': ?id,
@@ -43,6 +47,7 @@ class Friend implements SupadartClass<Friend> {
         'friends_since': friendsSince.toUtc().toIso8601String(),
       'user_id_1': ?userId1,
       'user_id_2': ?userId2,
+      'status': ?status,
     };
   }
 
@@ -51,12 +56,14 @@ class Friend implements SupadartClass<Friend> {
     DateTime? friendsSince,
     required String userId1,
     required String userId2,
+    String? status,
   }) {
     return _generateMap(
       id: id,
       friendsSince: friendsSince,
       userId1: userId1,
       userId2: userId2,
+      status: status,
     );
   }
 
@@ -65,12 +72,14 @@ class Friend implements SupadartClass<Friend> {
     DateTime? friendsSince,
     String? userId1,
     String? userId2,
+    String? status,
   }) {
     return _generateMap(
       id: id,
       friendsSince: friendsSince,
       userId1: userId1,
       userId2: userId2,
+      status: status,
     );
   }
 
@@ -82,6 +91,7 @@ class Friend implements SupadartClass<Friend> {
           : DateTime.fromMillisecondsSinceEpoch(0),
       userId1: jsonn['user_id_1'] != null ? jsonn['user_id_1'].toString() : '',
       userId2: jsonn['user_id_2'] != null ? jsonn['user_id_2'].toString() : '',
+      status: jsonn['status'] != null ? jsonn['status'].toString() : '',
     );
   }
 
@@ -91,6 +101,7 @@ class Friend implements SupadartClass<Friend> {
       friendsSince: friendsSince,
       userId1: userId1,
       userId2: userId2,
+      status: status,
     );
   }
 }

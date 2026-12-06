@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
 import 'core/logging/logs.dart';
+import 'core/theme/app_themes.dart';
+import 'core/theme/theme_mode_store.dart';
 
 /// App entry point: configures logging and Supabase from the compile-time
 /// environment, then runs [MyApp].
@@ -20,6 +22,9 @@ Future<void> main() async {
     url: supabaseUrl,
     publishableKey: supabasePublishableKey,
   );
+
+  // Before the first frame, so a saved dark choice never flashes light.
+  await AppThemes.restoreThemeMode(SharedPreferencesThemeModeStore());
 
   runApp(const MyApp());
 
