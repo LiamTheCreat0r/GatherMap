@@ -52,6 +52,10 @@ class EventDetailSheet extends StatefulWidget {
   /// Closes the sheet; the map clears its selected event.
   final VoidCallback onClose;
 
+  /// Height the sheet opens at, as a fraction of the height it is given.
+  /// Public so the map can keep a focused pin clear of it.
+  static const double compactSize = 0.36;
+
   @override
   State<EventDetailSheet> createState() => _EventDetailSheetState();
 }
@@ -59,7 +63,7 @@ class EventDetailSheet extends StatefulWidget {
 class _EventDetailSheetState extends State<EventDetailSheet>
     with SingleTickerProviderStateMixin {
   static const double _minSize = 0.18;
-  static const double _compactSize = 0.36;
+  static const double _compactSize = EventDetailSheet.compactSize;
   static const double _expandedSize = 1;
 
   late final AnimationController _sheetAnimation;

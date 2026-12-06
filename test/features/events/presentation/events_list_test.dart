@@ -61,12 +61,15 @@ class _FakeEventRepository implements EventRepository {
   Stream<List<Event>> watch() => const Stream.empty();
 }
 
-Widget _harness(EventController controller) {
+Widget _harness(
+  EventController controller, {
+  ValueChanged<Event>? onEventTap,
+}) {
   return ChangeNotifierProvider<EventController>.value(
     value: controller,
     child: MaterialApp(
       theme: AppThemes.lightTheme,
-      home: const EventsList(),
+      home: EventsList(onEventTap: onEventTap),
     ),
   );
 }
@@ -131,6 +134,25 @@ void main() {
     expect(find.text('MARS'), findsOneWidget);
     expect(find.text('14'), findsOneWidget);
     expect(find.byType(AvatarRow), findsOneWidget);
+  });
+
+  testWidgets('tapping a row reports that event, upcoming or past', (
+    tester,
+  ) async {
+    final soon = _event('Soon', now.add(const Duration(days: 1)));
+    final before = _event('Before', now.subtract(const Duration(days: 1)));
+    final tapped = <Event>[];
+    final controller = EventController(
+      _FakeEventRepository(events: [soon, before]),
+    );
+
+    await tester.pumpWidget(_harness(controller, onEventTap: tapped.add));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Soon'));
+    await tester.tap(find.text('Before'));
+
+    expect(tapped, [soon, before]);
   });
 
   testWidgets('shows the loader until the first load lands', (tester) async {

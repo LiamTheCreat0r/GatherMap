@@ -53,7 +53,11 @@ List<String> _attendeesFor(Event event) {
 /// come from the [CustomColors] and [CustomTextStyles] theme extensions, so
 /// light and dark mode are handled by the active theme with no branching here.
 class EventsList extends StatefulWidget {
-  const EventsList({super.key});
+  const EventsList({super.key, this.onEventTap});
+
+  /// Called with the event whose row was tapped. The navigation shell uses it
+  /// to open the event on the Map tab; rows are inert when it is `null`.
+  final ValueChanged<Event>? onEventTap;
 
   @override
   State<EventsList> createState() => _EventsListState();
@@ -86,6 +90,7 @@ class _EventsListState extends State<EventsList> {
           Expanded(
             child: _EventsBody(
               onRefresh: _load,
+              onEventTap: widget.onEventTap,
               colors: colors,
               textStyles: textStyles,
             ),
@@ -100,11 +105,13 @@ class _EventsListState extends State<EventsList> {
 class _EventsBody extends StatelessWidget {
   const _EventsBody({
     required this.onRefresh,
+    required this.onEventTap,
     required this.colors,
     required this.textStyles,
   });
 
   final Future<void> Function() onRefresh;
+  final ValueChanged<Event>? onEventTap;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
@@ -157,6 +164,7 @@ class _EventsBody extends StatelessWidget {
               _EventRow(
                 event: upcoming[i],
                 upcoming: true,
+                onTap: onEventTap,
                 colors: colors,
                 textStyles: textStyles,
               ),
@@ -172,6 +180,7 @@ class _EventsBody extends StatelessWidget {
               _EventRow(
                 event: past[i],
                 upcoming: false,
+                onTap: onEventTap,
                 colors: colors,
                 textStyles: textStyles,
               ),
@@ -268,6 +277,7 @@ class _EventRow extends StatelessWidget {
   const _EventRow({
     required this.event,
     required this.upcoming,
+    required this.onTap,
     required this.colors,
     required this.textStyles,
   });
@@ -277,13 +287,15 @@ class _EventRow extends StatelessWidget {
   /// Which section the row sits in; decided once by the split so the row's
   /// styling always matches its section.
   final bool upcoming;
+  final ValueChanged<Event>? onTap;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
+    final onTap = this.onTap;
     return InkWell(
-      onTap: () => Navigator.pushNamed(context, '/events/placeholder'),
+      onTap: onTap == null ? null : () => onTap(event),
       borderRadius: BorderRadius.circular(12),
       child: IntrinsicHeight(
         child: Row(

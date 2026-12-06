@@ -5,6 +5,7 @@ import '../../../core/widgets/page_header.dart';
 import '../../events/domain/event.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
+import 'map_focus.dart';
 import 'widgets/map_widget.dart';
 import 'widgets/visibility_toggle.dart';
 
@@ -15,8 +16,15 @@ import 'widgets/visibility_toggle.dart';
 /// create-event window over the map. Colours come from the [CustomColors]
 /// theme extension, so light and dark mode are handled by the active theme
 /// with no branching here.
+///
+/// A [focusRequest] (an event tapped in the Events tab) opens that event's
+/// sheet exactly like a pin tap, and the map moves its camera onto the pin.
 class MapPage extends StatefulWidget {
-  const MapPage({super.key});
+  const MapPage({super.key, this.focusRequest});
+
+  /// Latest event to open, or `null`. A new request object reopens even an
+  /// event that is already shown.
+  final MapFocusRequest? focusRequest;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -33,67 +41,92 @@ class _MapPageState extends State<MapPage> {
   Event? _selectedEvent;
 
   @override
+  void initState() {
+    super.initState();
+    _selectedEvent = widget.focusRequest?.event;
+  }
+
+  @override
+  void didUpdateWidget(covariant MapPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final request = widget.focusRequest;
+    if (request != null && !identical(request, oldWidget.focusRequest)) {
+      _selectedEvent = request.event;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<CustomColors>()!;
+    final topInset = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              PageHeader(
-                title: 'Carte',
-                trailing: VisibilityToggle(
-                  value: _visibility,
-                  onChanged: (value) => setState(() => _visibility = value),
+      body: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            Column(
+              children: [
+                PageHeader(
+                  title: 'Carte',
+                  trailing: VisibilityToggle(
+                    value: _visibility,
+                    onChanged: (value) => setState(() => _visibility = value),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: Map(
-                  selectedEvent: _selectedEvent,
-                  onSelectedEventChanged: (event) {
-                    setState(() => _selectedEvent = event);
-                  },
+                Expanded(
+                  child: Map(
+                    selectedEvent: _selectedEvent,
+                    onSelectedEventChanged: (event) {
+                      setState(() => _selectedEvent = event);
+                    },
+                    focusRequest: widget.focusRequest,
+                    // The sheet sits in a top-only SafeArea over the whole
+                    // page and is bottom-aligned, so at its opening size it
+                    // hides this much of the map's bottom edge.
+                    obscuredBottom:
+                        EventDetailSheet.compactSize *
+                        (constraints.maxHeight - topInset),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          // Kept inside the same stack as the detail sheet and placed before
-          // it, so an open sheet always covers the button instead of floating
-          // above the event details.
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: FloatingActionButton.extended(
-              onPressed: () async {
-                final created = await showCreateEventDialog(context);
-                if (!context.mounted || created == null) return;
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('Événement créé')));
-              },
-              backgroundColor: colors.accentColor,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add),
-              label: const Text('Créer un événement'),
+              ],
             ),
-          ),
-          if (_selectedEvent != null)
-            Positioned.fill(
-              child: SafeArea(
-                top: true,
-                bottom: false,
-                left: false,
-                right: false,
-                child: EventDetailSheet(
-                  key: ValueKey('event-detail-${_selectedEvent!.id}'),
-                  event: _selectedEvent!,
-                  onClose: () => setState(() => _selectedEvent = null),
-                ),
+            // Kept inside the same stack as the detail sheet and placed before
+            // it, so an open sheet always covers the button instead of floating
+            // above the event details.
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: FloatingActionButton.extended(
+                onPressed: () async {
+                  final created = await showCreateEventDialog(context);
+                  if (!context.mounted || created == null) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Événement créé')),
+                  );
+                },
+                backgroundColor: colors.accentColor,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.add),
+                label: const Text('Créer un événement'),
               ),
             ),
-        ],
+            if (_selectedEvent != null)
+              Positioned.fill(
+                child: SafeArea(
+                  top: true,
+                  bottom: false,
+                  left: false,
+                  right: false,
+                  child: EventDetailSheet(
+                    key: ValueKey('event-detail-${_selectedEvent!.id}'),
+                    event: _selectedEvent!,
+                    onClose: () => setState(() => _selectedEvent = null),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
