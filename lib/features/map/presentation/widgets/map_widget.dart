@@ -144,6 +144,19 @@ class _MapState extends State<Map> {
   Color? _accentBeforeBuild;
   Color? _cardBeforeBuild;
 
+  /// Pin image registered with the current style for each event id, with what
+  /// it was drawn from.
+  ///
+  /// MapLibre packs every icon into a shared atlas, and replacing an image the
+  /// symbol layer is drawing (re-adding it under the same name) can leave pins
+  /// sampling the wrong slice of it — they show up cut into pieces. So an
+  /// unchanged pin is never uploaded again, and a pin whose look changed is
+  /// uploaded under a fresh name rather than over its old one.
+  final _pinImages = <String, ({_PinLook look, String iconId})>{};
+
+  /// Makes every uploaded pin image name unique; see [_pinImages].
+  int _pinImageSerial = 0;
+
   @override
   void initState() {
     super.initState();
@@ -296,6 +309,8 @@ class _MapState extends State<Map> {
     final controller = _controller;
     if (controller == null || _isStyleLoaded || !mounted) return;
     setState(() => _isStyleLoaded = true);
+    // Images belong to the style: a fresh one holds none of them yet.
+    _pinImages.clear();
 
     // Sources and layers may only be created once the style is loaded — before
     // this point the plugin rejects every style call with STYLE_NOT_READY.
@@ -356,6 +371,9 @@ class _MapState extends State<Map> {
   /// Renders each pinnable event's pin to a PNG, uploads it as a style image,
   /// and points the GeoJSON source at the matching features.
   ///
+  /// Only new or changed pins are rendered and uploaded; see [_pinImages] for
+  /// why an image is never replaced in place.
+  ///
   /// Images are added before the source data so every feature's `icon` exists
   /// by the time the layer needs it — adding both in one frame can let the
   /// platform drop the freshly registered icon from the texture atlas.
@@ -380,19 +398,32 @@ class _MapState extends State<Map> {
       // widget class rather than the core collection type.
       final features = <dynamic>[];
       for (final event in _pinnableEvents) {
-        final iconId = 'event-pin-${event.id}';
-        final bytes = await renderEventPinPng(
+        final look = (
           name: event.name,
           emoji: event.emojiIcon,
-          colors: colors,
-          textStyles: textStyles,
-          devicePixelRatio: _devicePixelRatio,
+          accent: colors.accentColor,
+          card: colors.cardColor,
+          label: textStyles.labelStyle,
+          pixelRatio: _devicePixelRatio,
         );
-        // The map or the events may have been replaced mid-render; the
-        // successor's own sync will handle the current state.
-        if (!mounted || controller != _controller) return;
+        final uploaded = _pinImages[event.id];
+        var iconId = uploaded?.iconId;
+        if (uploaded == null || uploaded.look != look) {
+          final bytes = await renderEventPinPng(
+            name: event.name,
+            emoji: event.emojiIcon,
+            colors: colors,
+            textStyles: textStyles,
+            devicePixelRatio: _devicePixelRatio,
+          );
+          // The map or the events may have been replaced mid-render; the
+          // successor's own sync will handle the current state.
+          if (!mounted || controller != _controller) return;
 
-        await controller.addImage(iconId, bytes);
+          iconId = 'event-pin-${event.id}-${_pinImageSerial++}';
+          await controller.addImage(iconId, bytes);
+          _pinImages[event.id] = (look: look, iconId: iconId);
+        }
         features.add({
           'type': 'Feature',
           'id': event.id,
@@ -644,6 +675,17 @@ class _MapState extends State<Map> {
     );
   }
 }
+
+/// Everything a pin bitmap is drawn from. Records compare by value, so two
+/// equal looks render the same image.
+typedef _PinLook = ({
+  String name,
+  String emoji,
+  Color accent,
+  Color card,
+  TextStyle label,
+  double pixelRatio,
+});
 
 /// `#RRGGBB` for a MapLibre style colour, dropping the alpha channel.
 String _hexColor(Color color) {
