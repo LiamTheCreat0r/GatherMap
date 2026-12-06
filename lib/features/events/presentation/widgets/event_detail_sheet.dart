@@ -45,10 +45,15 @@ class EventDetailSheet extends StatefulWidget {
     super.key,
     required this.event,
     required this.onClose,
+    this.currentUserId,
   });
 
   /// The event whose details are shown.
   final Event event;
+
+  /// The signed-in user, or `null` when unknown. The event's organiser cannot
+  /// answer the RSVP: they are counted as coming.
+  final String? currentUserId;
 
   /// Closes the sheet; the map clears its selected event.
   final VoidCallback onClose;
@@ -217,6 +222,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     final event = widget.event;
     final accent = eventColorFromHex(event.color, colors.accentColor);
     final isUpcoming = eventIsUpcoming(event.scheduledAt);
+    final isOrganizer =
+        widget.currentUserId != null && widget.currentUserId == event.ownerId;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -295,8 +302,10 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                                   _RsvpButtons(
                                     attending: guestController.attending,
                                     declined: guestController.declined,
-                                    onAttend: () {},
-                                    onDecline: () {},
+                                    // The organiser is always coming, so
+                                    // they have nothing to answer.
+                                    onAttend: isOrganizer ? null : () {},
+                                    onDecline: isOrganizer ? null : () {},
                                   ),
                                 ],
                               ),
@@ -573,8 +582,9 @@ class _StatusPill extends StatelessWidget {
 
 /// The two RSVP answers, each a button showing how many guests gave it.
 ///
-/// Tapping one is how the signed-in user answers. The callbacks are no-ops for
-/// now: the RSVP write is not wired yet.
+/// Tapping one is how the signed-in user answers; a `null` callback (the
+/// organiser's view) leaves the counts showing but not tappable. The
+/// callbacks are no-ops for now: the RSVP write is not wired yet.
 class _RsvpButtons extends StatelessWidget {
   const _RsvpButtons({
     required this.attending,
@@ -585,8 +595,8 @@ class _RsvpButtons extends StatelessWidget {
 
   final int attending;
   final int declined;
-  final VoidCallback onAttend;
-  final VoidCallback onDecline;
+  final VoidCallback? onAttend;
+  final VoidCallback? onDecline;
 
   @override
   Widget build(BuildContext context) {
@@ -637,20 +647,26 @@ class _RsvpButton extends StatelessWidget {
   final int count;
   final String label;
   final Color color;
-  final VoidCallback onTap;
+
+  /// `null` shows the count without the button look.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final textStyles = context.textStyles;
+    final enabled = onTap != null;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(999),
-      side: BorderSide(color: color, width: 1.5),
+      side: BorderSide(
+        color: enabled ? color : color.withValues(alpha: 0.45),
+        width: enabled ? 1.5 : 1,
+      ),
     );
 
     return Semantics(
-      button: true,
+      button: enabled,
       child: Material(
-        color: color.withValues(alpha: 0.16),
+        color: color.withValues(alpha: enabled ? 0.16 : 0.08),
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -678,9 +694,7 @@ class _RsvpButton extends StatelessWidget {
                         ),
                         TextSpan(
                           text: ' $label',
-                          style: textStyles.actionStyle.copyWith(
-                            color: color,
-                          ),
+                          style: textStyles.actionStyle.copyWith(color: color),
                         ),
                       ],
                     ),
@@ -1027,32 +1041,59 @@ class _GuestsTab extends StatelessWidget {
       );
     }
 
-    if (controller.guests.isEmpty) {
-      return _InlineMessage(
-        icon: Icons.group_outlined,
-        message: 'Les invitations apparaîtront ici.',
-        color: colors.secondaryTextColor,
-        colors: colors,
-        textStyles: textStyles,
-      );
-    }
-
-    final guests = [...controller.guests]
-      ..sort((a, b) {
-        int rank(bool? accepted) => switch (accepted) {
-          true => 0,
-          null => 1,
-          false => 2,
-        };
-        return rank(a.accepted).compareTo(rank(b.accepted));
-      });
+    final organizer = controller.organizer;
+    final guests =
+        [
+          for (final guest in controller.guests)
+            if (guest.person.id != organizer?.id) guest,
+        ]..sort((a, b) {
+          int rank(bool? accepted) => switch (accepted) {
+            true => 0,
+            null => 1,
+            false => 2,
+          };
+          return rank(a.accepted).compareTo(rank(b.accepted));
+        });
 
     return Column(
       children: [
-        for (final guest in guests) ...[
-          _GuestRow(guest: guest, colors: colors, textStyles: textStyles),
+        // The organiser is coming, and counted in « présents ».
+        if (organizer != null) ...[
+          _GuestRow(
+            person: organizer,
+            label: 'Organisateur',
+            color: accent,
+            colors: colors,
+            textStyles: textStyles,
+          ),
           const SizedBox(height: 8),
         ],
+        for (final guest in guests) ...[
+          _GuestRow(
+            person: guest.person,
+            label: switch (guest.accepted) {
+              true => 'Présent',
+              null => 'En attente',
+              false => 'Absent',
+            },
+            color: switch (guest.accepted) {
+              true => colors.successColor,
+              null => colors.warningColor,
+              false => colors.dangerColor,
+            },
+            colors: colors,
+            textStyles: textStyles,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (guests.isEmpty)
+          _InlineMessage(
+            icon: Icons.group_outlined,
+            message: 'Les invitations apparaîtront ici.',
+            color: colors.secondaryTextColor,
+            colors: colors,
+            textStyles: textStyles,
+          ),
       ],
     );
   }
@@ -1060,23 +1101,23 @@ class _GuestsTab extends StatelessWidget {
 
 class _GuestRow extends StatelessWidget {
   const _GuestRow({
-    required this.guest,
+    required this.person,
+    required this.label,
+    required this.color,
     required this.colors,
     required this.textStyles,
   });
 
-  final EventGuest guest;
+  final EventPerson person;
+
+  /// Status pill text and colour, e.g. `Présent` in green.
+  final String label;
+  final Color color;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (guest.accepted) {
-      true => ('Présent', colors.successColor),
-      null => ('En attente', colors.warningColor),
-      false => ('Absent', colors.dangerColor),
-    };
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -1087,8 +1128,8 @@ class _GuestRow extends StatelessWidget {
       child: Row(
         children: [
           Avatar(
-            name: guest.person.displayName,
-            index: guest.person.id.hashCode,
+            name: person.displayName,
+            index: person.id.hashCode,
             ringColor: colors.secondarySurfaceColor,
             size: 38,
           ),
@@ -1098,7 +1139,7 @@ class _GuestRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  guest.person.displayName,
+                  person.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textStyles.subTitleStyle.copyWith(
@@ -1106,10 +1147,10 @@ class _GuestRow extends StatelessWidget {
                     fontSize: 14,
                   ),
                 ),
-                if (guest.person.username.isNotEmpty) ...[
+                if (person.username.isNotEmpty) ...[
                   const SizedBox(height: 1),
                   Text(
-                    '@${guest.person.username}',
+                    '@${person.username}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textStyles.labelStyle.copyWith(

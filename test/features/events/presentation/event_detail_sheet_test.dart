@@ -74,6 +74,7 @@ Widget _harness(
   Event event,
   EventGuestController controller, {
   VoidCallback? onClose,
+  String? currentUserId,
 }) {
   return ChangeNotifierProvider<EventGuestController>.value(
     value: controller,
@@ -89,6 +90,7 @@ Widget _harness(
                 child: EventDetailSheet(
                   event: event,
                   onClose: onClose ?? () {},
+                  currentUserId: currentUserId,
                 ),
               ),
             ],
@@ -118,7 +120,8 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('rsvp-attend')),
-        matching: find.text('2 présents', findRichText: true),
+        // The organiser plus the two guests who said yes.
+        matching: find.text('3 présents', findRichText: true),
       ),
       findsOneWidget,
     );
@@ -427,8 +430,77 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(controller.attending, 2);
+    expect(controller.attending, 3);
     expect(repository.requestedEventIds.length, callsBefore);
+  });
+
+  testWidgets('a guest can tap the RSVP buttons', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'lea'),
+    );
+    await tester.pumpAndSettle();
+
+    for (final key in ['rsvp-attend', 'rsvp-decline']) {
+      final button = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(button.onTap, isNotNull, reason: key);
+    }
+  });
+
+  testWidgets('the organiser cannot answer their own event', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'owner-1'),
+    );
+    await tester.pumpAndSettle();
+
+    for (final key in ['rsvp-attend', 'rsvp-decline']) {
+      final button = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(button.onTap, isNull, reason: key);
+    }
+    // The counts still show.
+    expect(find.text('3 présents', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the guest tab lists the organiser first', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_harness(_event(), controller));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('event-detail-handle')),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('INVITÉS'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Organisateur'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Organisateur')).dy,
+      lessThan(tester.getTopLeft(find.text('Présent').first).dy),
+    );
   });
 
   testWidgets('close button calls onClose', (tester) async {

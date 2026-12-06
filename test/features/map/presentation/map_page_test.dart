@@ -213,6 +213,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
       }
     }
+
     await wait();
 
     await tester.tap(find.text('Créer un événement'));
@@ -240,5 +241,14 @@ void main() {
     expect(find.byType(EventInvitePage), findsNothing);
     expect(map(tester).focusRequest?.event.id, 'created-id');
     expect(find.byType(EventDetailSheet), findsOneWidget);
+
+    // The signed-in user made it, so they cannot answer the RSVP.
+    final attend = tester.widget<InkWell>(
+      find.descendant(
+        of: find.byKey(const ValueKey('rsvp-attend')),
+        matching: find.byType(InkWell),
+      ),
+    );
+    expect(attend.onTap, isNull);
   });
 }

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/custom_colors.dart';
 import '../../../core/widgets/page_header.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../events/domain/event.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
@@ -157,6 +159,9 @@ class _MapPageState extends State<MapPage> {
                     key: ValueKey('event-detail-${_selectedEvent!.id}'),
                     event: _selectedEvent!,
                     onClose: () => setState(() => _selectedEvent = null),
+                    currentUserId: context.select<AuthController?, String?>(
+                      (auth) => auth?.userId,
+                    ),
                   ),
                 ),
               ),
