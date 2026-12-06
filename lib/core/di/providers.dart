@@ -31,16 +31,26 @@ import '../../features/profile/presentation/profile_controller.dart';
 /// be assembled before `Supabase.initialize` runs (and in tests, where it
 /// never runs).
 class AppDependencies {
-  AppDependencies({SupabaseService? service})
-    : _service = service ?? SupabaseService() {
-    eventRepository = SupabaseEventRepository(
-      EventRemoteDataSource(_service),
-      const EventMapper(),
-    );
-    eventGuestRepository = SupabaseEventGuestRepository(
-      EventGuestRemoteDataSource(_service),
-      const EventGuestMapper(),
-    );
+  /// [eventRepository] and [eventGuestRepository] replace the Supabase-backed
+  /// ones, so widget tests can mount the real provider scope on in-memory
+  /// fakes.
+  AppDependencies({
+    SupabaseService? service,
+    EventRepository? eventRepository,
+    EventGuestRepository? eventGuestRepository,
+  }) : _service = service ?? SupabaseService() {
+    this.eventRepository =
+        eventRepository ??
+        SupabaseEventRepository(
+          EventRemoteDataSource(_service),
+          const EventMapper(),
+        );
+    this.eventGuestRepository =
+        eventGuestRepository ??
+        SupabaseEventGuestRepository(
+          EventGuestRemoteDataSource(_service),
+          const EventGuestMapper(),
+        );
   }
 
   final SupabaseService _service;
