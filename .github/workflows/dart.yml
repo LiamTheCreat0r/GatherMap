@@ -11,15 +11,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      # Pinned to the SDK used locally. Floating on `stable` broke analyze when
-      # 3.50 deprecated `package:flutter/material.dart` for `material_ui`; bump
-      # this together with that migration.
+      # Pinned to the SDK used locally so a new stable release can't break
+      # analyze unannounced (3.50 deprecated `package:flutter/material.dart`
+      # for `material_ui`). Bump it deliberately, together with local dev.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.7
+          flutter-version: 3.50.2
           cache: true
 
       - name: Install dependencies
