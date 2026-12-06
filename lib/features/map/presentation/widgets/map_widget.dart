@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:math' show Point;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
