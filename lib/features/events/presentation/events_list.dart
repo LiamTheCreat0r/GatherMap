@@ -153,7 +153,7 @@ class EventsList extends StatelessWidget {
       backgroundColor: colors.mainBackgroundColor,
       body: Column(
         children: [
-          const PageHeader(title: 'Événements'),
+          const PageHeader(title: 'Événements', showLogo: true),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),

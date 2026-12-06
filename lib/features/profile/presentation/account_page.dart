@@ -30,7 +30,7 @@ class _AccountPageState extends State<AccountPage> {
       backgroundColor: colors.mainBackgroundColor,
       body: Column(
         children: [
-          const PageHeader(title: 'Mon Compte'),
+          const PageHeader(title: 'Mon Compte', showLogo: true),
           Expanded(
             child: SingleChildScrollView(
               child: Column(
