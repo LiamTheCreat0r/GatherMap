@@ -184,6 +184,115 @@ void main() {
     expect(after, moreOrLessEquals(0, epsilon: 1));
   });
 
+  group('flicking', () {
+    late EventGuestController controller;
+    var closed = false;
+
+    Finder panel() => find.byKey(const ValueKey('event-detail-panel'));
+    Finder handle() => find.byKey(const ValueKey('event-detail-handle'));
+
+    Future<double> pumpCompact(WidgetTester tester) async {
+      closed = false;
+      controller = EventGuestController(_FakeGuestRepository(book: _book()));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _harness(_event(), controller, onClose: () => closed = true),
+      );
+      await tester.pumpAndSettle();
+      return tester.getTopLeft(panel()).dy;
+    }
+
+    testWidgets('a short flick up on the handle expands the sheet', (
+      tester,
+    ) async {
+      await pumpCompact(tester);
+
+      await tester.fling(handle(), const Offset(0, -80), 1500);
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(panel()).dy, moreOrLessEquals(0, epsilon: 1));
+    });
+
+    testWidgets('a short flick up on the header expands the sheet', (
+      tester,
+    ) async {
+      await pumpCompact(tester);
+
+      await tester.fling(
+        find.byKey(const ValueKey('event-detail-header')),
+        const Offset(0, -80),
+        1500,
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(panel()).dy, moreOrLessEquals(0, epsilon: 1));
+    });
+
+    testWidgets('a short slow drag up snaps back to compact', (tester) async {
+      final compactTop = await pumpCompact(tester);
+
+      await tester.timedDrag(
+        handle(),
+        const Offset(0, -80),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getTopLeft(panel()).dy,
+        moreOrLessEquals(compactTop, epsilon: 1),
+      );
+    });
+
+    testWidgets('a short flick down from expanded returns to compact', (
+      tester,
+    ) async {
+      final compactTop = await pumpCompact(tester);
+      await tester.fling(handle(), const Offset(0, -80), 1500);
+      await tester.pumpAndSettle();
+
+      await tester.fling(handle(), const Offset(0, 80), 1500);
+      await tester.pumpAndSettle();
+
+      expect(closed, isFalse);
+      expect(
+        tester.getTopLeft(panel()).dy,
+        moreOrLessEquals(compactTop, epsilon: 1),
+      );
+    });
+
+    testWidgets('a short flick down from compact closes the sheet', (
+      tester,
+    ) async {
+      await pumpCompact(tester);
+
+      // Short enough that a slow release here snaps back instead (see below).
+      await tester.fling(handle(), const Offset(0, 50), 800);
+      await tester.pumpAndSettle();
+
+      expect(closed, isTrue);
+    });
+
+    testWidgets('a short slow drag down from compact snaps back', (
+      tester,
+    ) async {
+      final compactTop = await pumpCompact(tester);
+
+      await tester.timedDrag(
+        handle(),
+        const Offset(0, 50),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+
+      expect(closed, isFalse);
+      expect(
+        tester.getTopLeft(panel()).dy,
+        moreOrLessEquals(compactTop, epsilon: 1),
+      );
+    });
+  });
+
   testWidgets('scrolling content does not resize the sheet', (tester) async {
     final controller = EventGuestController(
       _FakeGuestRepository(book: _book()),

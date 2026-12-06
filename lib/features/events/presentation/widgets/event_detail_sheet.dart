@@ -66,6 +66,19 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   static const double _compactSize = EventDetailSheet.compactSize;
   static const double _expandedSize = 1;
 
+  /// Sizes the sheet rests at, smallest first. Releasing below the first one
+  /// closes the sheet.
+  static const List<double> _snapSizes = [_compactSize, _expandedSize];
+
+  /// Release speed, in logical pixels per second, above which a drag counts as
+  /// a flick: the sheet moves on to the next snap size in the flick's
+  /// direction, however short the drag was.
+  static const double _flingVelocity = 500;
+
+  /// How far past a snap size the sheet must be before a flick treats that
+  /// size as already left behind.
+  static const double _snapTolerance = 0.02;
+
   late final AnimationController _sheetAnimation;
 
   /// Scrolls only the panel content; it never resizes the sheet.
@@ -122,27 +135,55 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     _sheetAnimation.value = next.clamp(_minSize, _expandedSize);
   }
 
+  /// Settles the sheet once the handle or header is released.
+  ///
+  /// A flick moves to the next snap size in its direction, like the Google
+  /// Maps place sheet, so the sheet can be thrown open without dragging it
+  /// past halfway. A slow release snaps to the nearest size instead.
   void _onHandleDragEnd(DragEndDetails details) {
     if (_isDismissing) return;
 
-    final size = _sheetAnimation.value;
-    final velocity = details.velocity.pixelsPerSecond.dy;
-    final closeThreshold = (_minSize + _compactSize) / 2;
-
-    if (size < closeThreshold ||
-        (velocity > 600 && size < _compactSize + 0.06)) {
+    final target = _releaseTarget(
+      _sheetAnimation.value,
+      details.velocity.pixelsPerSecond.dy,
+    );
+    if (target == null) {
       _dismiss();
       return;
     }
 
-    final target = size < (_compactSize + _expandedSize) / 2
-        ? _compactSize
-        : _expandedSize;
     _sheetAnimation.animateTo(
       target,
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  /// The snap size the sheet should settle at after a release at [size] with
+  /// a downward [velocity] in pixels per second, or `null` to close it.
+  double? _releaseTarget(double size, double velocity) {
+    if (velocity < -_flingVelocity) {
+      for (final snap in _snapSizes) {
+        if (snap > size + _snapTolerance) return snap;
+      }
+      return _snapSizes.last;
+    }
+
+    if (velocity > _flingVelocity) {
+      for (final snap in _snapSizes.reversed) {
+        if (snap < size - _snapTolerance) return snap;
+      }
+      return null;
+    }
+
+    final closeThreshold = (_minSize + _snapSizes.first) / 2;
+    if (size < closeThreshold) return null;
+
+    var nearest = _snapSizes.first;
+    for (final snap in _snapSizes) {
+      if ((snap - size).abs() < (nearest - size).abs()) nearest = snap;
+    }
+    return nearest;
   }
 
   void _dismiss() {
