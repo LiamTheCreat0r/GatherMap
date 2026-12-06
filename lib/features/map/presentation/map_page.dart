@@ -5,6 +5,7 @@ import '../../../core/widgets/page_header.dart';
 import '../../events/domain/event.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
+import '../../invitations/presentation/event_invite_page.dart';
 import 'map_focus.dart';
 import 'widgets/map_widget.dart';
 import 'widgets/visibility_toggle.dart';
@@ -24,7 +25,7 @@ class MapPage extends StatefulWidget {
   const MapPage({
     super.key,
     this.focusRequest,
-    this.createEvent = showCreateEventDialog,
+    this.createEvent = createAndInviteEvent,
   });
 
   /// Latest event to open, or `null`. A new request object reopens even an
@@ -37,6 +38,18 @@ class MapPage extends StatefulWidget {
 
   @override
   State<MapPage> createState() => _MapPageState();
+}
+
+/// The create flow behind the map's button: the create-event form, then, once
+/// the event exists, the page to invite friends and circles to it.
+///
+/// Resolves with the created event even when inviting was skipped, or `null`
+/// when the form was abandoned.
+Future<Event?> createAndInviteEvent(BuildContext context) async {
+  final created = await showCreateEventDialog(context);
+  if (created == null || !context.mounted) return created;
+  await showEventInvitePage(context, created);
+  return created;
 }
 
 class _MapPageState extends State<MapPage> {

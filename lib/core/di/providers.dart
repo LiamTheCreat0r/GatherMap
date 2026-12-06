@@ -19,6 +19,10 @@ import '../../features/events/domain/event_guest_repository.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
+import '../../features/invitations/data/event_invite_mapper.dart';
+import '../../features/invitations/data/event_invite_remote_data_source.dart';
+import '../../features/invitations/data/event_invite_repository_impl.dart';
+import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
 import '../../features/friends/presentation/blocked_user_controller.dart';
 import '../../features/friends/presentation/friend_controller.dart';
@@ -31,13 +35,14 @@ import '../../features/profile/presentation/profile_controller.dart';
 /// be assembled before `Supabase.initialize` runs (and in tests, where it
 /// never runs).
 class AppDependencies {
-  /// [eventRepository] and [eventGuestRepository] replace the Supabase-backed
-  /// ones, so widget tests can mount the real provider scope on in-memory
-  /// fakes.
+  /// [eventRepository], [eventGuestRepository] and [eventInviteRepository]
+  /// replace the Supabase-backed ones, so widget tests can mount the real
+  /// provider scope on in-memory fakes.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
+    EventInviteRepository? eventInviteRepository,
   }) : _service = service ?? SupabaseService() {
     this.eventRepository =
         eventRepository ??
@@ -51,6 +56,12 @@ class AppDependencies {
           EventGuestRemoteDataSource(_service),
           const EventGuestMapper(),
         );
+    this.eventInviteRepository =
+        eventInviteRepository ??
+        SupabaseEventInviteRepository(
+          EventInviteRemoteDataSource(_service),
+          const EventInviteMapper(),
+        );
   }
 
   final SupabaseService _service;
@@ -60,6 +71,9 @@ class AppDependencies {
 
   /// Guests and organiser lookup for the event detail sheet.
   late final EventGuestRepository eventGuestRepository;
+
+  /// Friends and circles for the invite page shown after creating an event.
+  late final EventInviteRepository eventInviteRepository;
 
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
@@ -78,6 +92,7 @@ Widget buildProviderScope({
   return MultiProvider(
     providers: [
       Provider<AddressSearch>.value(value: deps.addressSearch),
+      Provider<EventInviteRepository>.value(value: deps.eventInviteRepository),
       ChangeNotifierProvider(create: (_) => AuthController()),
 
       // The profile cache is not per-table: it follows the session, so it is a
