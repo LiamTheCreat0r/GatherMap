@@ -13,6 +13,8 @@ sky and a green/teal globe. Outputs:
                                              icon safe zone (also monochrome)
     assets/launcher/splash_android12.png     mascot inside Android 12's
                                              circular splash-icon mask
+    assets/launcher/splash.png               mascot for the other native
+                                             launch screens (160 dp)
 
 The mascot is cut out by modelling every pixel as the logo orange blended over
 one of the known background colours and keeping the blend factor as alpha.
@@ -94,6 +96,11 @@ def main() -> None:
     )
     # Android 12 splash icons are masked to a 192/288 circle.
     centred(mascot, 0.55).save(launcher / "splash_android12.png", optimize=True)
+    # Pre-12 Android, iOS and web launch screens read the image as @4x:
+    # 640 px is a 160 dp logo, matched by the in-app SplashScreen.
+    centred(mascot, 0.94).resize((640, 640), Image.LANCZOS).save(
+        launcher / "splash.png", optimize=True
+    )
 
 
 if __name__ == "__main__":

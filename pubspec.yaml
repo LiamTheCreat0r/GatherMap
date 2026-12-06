@@ -56,6 +56,10 @@ dependencies:
     # permission prompts behind the map's "locate me" button.
     geolocator: ^14.1.1
 
+    # native launch screen (config in flutter_native_splash.yaml); a runtime
+    # dependency because the web splash is only taken down from Dart.
+    flutter_native_splash: ^2.4.8
+
 dev_dependencies:
     flutter_test:
         sdk: flutter
