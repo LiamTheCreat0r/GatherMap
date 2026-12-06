@@ -16,7 +16,8 @@ Event _event({
 }) => Event(
   id: id,
   ownerId: 'owner-1',
-  scheduledAt: scheduledAt ?? DateTime(2026, 10, 25, 20),
+  // 25 October next year: always upcoming, whatever day the suite runs.
+  scheduledAt: scheduledAt ?? DateTime(DateTime.now().year + 1, 10, 25, 20),
   location: 'Rooftop, Place du Capitole',
   createdAt: DateTime(2026, 10, 1, 9),
   name: 'Rooftop Party',
