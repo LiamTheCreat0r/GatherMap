@@ -1,30 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/theme/custom_colors.dart';
+import '../../../core/routing/app_routes.dart';
+import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../models/profile.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../friends/presentation/widgets/friend_search_section.dart';
 import 'profile_controller.dart';
-import 'widgets/about_footer.dart';
 
-class AccountPage extends StatefulWidget {
-  const AccountPage({super.key});
+/// The Account tab: who is signed in, the light/dark switch, and the people
+/// search. Everything else lives behind the gear, on the settings page.
+class AccountPage extends StatelessWidget {
+  const AccountPage({
+    super.key,
+    this.searchDebounce = const Duration(milliseconds: 300),
+  });
 
-  @override
-  State<AccountPage> createState() => _AccountPageState();
-}
-
-class _AccountPageState extends State<AccountPage> {
-  bool isDarkMode = true;
+  /// How long the people search waits after the last keystroke.
+  final Duration searchDebounce;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).extension<CustomColors>()!;
-    // Couleur d'accentuation principale (orange de votre thème ou fallback)
-    final primaryColor = Theme.of(context).primaryColor;
-    final profile = context.watch<ProfileController>().current;
-    final email = context.watch<AuthController>().email;
+    final colors = context.colors;
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
@@ -32,232 +30,131 @@ class _AccountPageState extends State<AccountPage> {
         children: [
           const PageHeader(title: 'Mon Compte', showLogo: true),
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 36,
-                        backgroundColor:
-                            primaryColor, // Utilise la couleur d'accentuation orange
-                        child: Text(
-                          _initialsFor(profile),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _displayNameFor(profile),
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _subtitleFor(profile),
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey[400],
-                              ),
-                            ),
-                            if (email != null) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                email,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () {},
-                        icon: const Icon(Icons.more_horiz, color: Colors.white),
-                      ),
-                    ],
-                  ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: [
+                const _ProfileHeader(),
+                const SizedBox(height: 24),
+                const _DarkModeTile(),
+                const SizedBox(height: 28),
+                FriendSearchSection(debounce: searchDebounce),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-                  const SizedBox(height: 28),
+/// Avatar, name, "@pseudo · Ville", e-mail, and the gear to the settings.
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader();
 
-                  // Cartes de statistiques (Événements, À venir, Organisés)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildStatCard(
-                          context,
-                          count: '6',
-                          label: 'Événements',
-                          highlightColor: primaryColor,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildStatCard(
-                          context,
-                          count: '3',
-                          label: 'À venir',
-                          highlightColor: primaryColor,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildStatCard(
-                          context,
-                          count: '2',
-                          label: 'Organisés',
-                          highlightColor: primaryColor,
-                        ),
-                      ),
-                    ],
-                  ),
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+    final profile = context.watch<ProfileController>().current;
+    final email = context.watch<AuthController>().email;
+    final subtitle = _subtitleFor(profile);
 
-                  const SizedBox(height: 24),
-
-                  // Sélecteur Mode sombre
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(
-                        0xFF1E1E1E,
-                      ), // Arrière-plan de carte sombre
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.nightlight_round_outlined,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          'Mode sombre',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const Spacer(),
-                        Switch(
-                          value: isDarkMode,
-                          onChanged: (val) {
-                            setState(() {
-                              isDarkMode = val;
-                            });
-                          },
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: primaryColor,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // Menu d'options
-                  _buildMenuItem(title: 'Notifications', onTap: () {}),
-                  _buildMenuItem(title: 'Confidentialité', onTap: () {}),
-                  _buildMenuItem(title: "Demandes d'amis (2)", onTap: () {}),
-                  _buildMenuItem(title: 'Aide', onTap: () {}),
-                  const SizedBox(height: 12),
-                  _buildMenuItem(
-                    title: 'Se déconnecter',
-                    textColor: const Color(0xFFE53935),
-                    showChevron: false,
-                    onTap: () => context.read<AuthController>().signOut(),
-                  ),
-                  const SizedBox(height: 32),
-                  const AboutFooter(),
-                  const SizedBox(height: 24),
-                ],
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 36,
+          backgroundColor: colors.accentColor,
+          child: Text(
+            _initialsFor(profile),
+            style: textStyles.mainTitleStyle.copyWith(
+              color: Colors.white,
+              fontSize: 22,
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _displayNameFor(profile),
+                style: textStyles.pageTitleStyle.copyWith(
+                  color: colors.primaryTextColor,
+                ),
               ),
-            ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: textStyles.bodyTextStyle.copyWith(
+                    color: colors.secondaryTextColor,
+                  ),
+                ),
+              ],
+              if (email != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  email,
+                  style: textStyles.labelStyle.copyWith(
+                    color: colors.secondaryTextColor,
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
-      ),
+        ),
+        IconButton(
+          tooltip: 'Paramètres',
+          onPressed: () => Navigator.of(context).pushNamed(AppRoutes.settings),
+          icon: Icon(Icons.settings_outlined, color: colors.primaryTextColor),
+        ),
+      ],
     );
   }
+}
 
-  Widget _buildStatCard(
-    BuildContext context, {
-    required String count,
-    required String label,
-    required Color highlightColor,
-  }) {
+/// The light/dark switch.
+///
+/// Reads the brightness actually on screen, so it is right even while the app
+/// still follows the device; flipping it picks light or dark for good.
+class _DarkModeTile extends StatelessWidget {
+  const _DarkModeTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 20),
+      padding: const EdgeInsets.only(left: 16, right: 8, top: 4, bottom: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
+        color: colors.cardColor,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.borderColor),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Row(
         children: [
-          Text(
-            count,
-            style: TextStyle(
-              color: highlightColor,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMenuItem({
-    required String title,
-    required VoidCallback onTap,
-    Color textColor = Colors.white,
-    bool showChevron = true,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 8.0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 16,
+          Icon(Icons.nightlight_round_outlined, color: colors.primaryTextColor),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Mode sombre',
+              style: context.textStyles.subTitleStyle.copyWith(
+                color: colors.primaryTextColor,
                 fontWeight: FontWeight.w500,
               ),
             ),
-            if (showChevron)
-              const Icon(Icons.chevron_right, color: Colors.white54, size: 20),
-          ],
-        ),
+          ),
+          Switch(
+            value: isDark,
+            onChanged: (dark) =>
+                AppThemes.setThemeMode(dark ? ThemeMode.dark : ThemeMode.light),
+            activeThumbColor: Colors.white,
+            activeTrackColor: colors.accentColor,
+          ),
+        ],
       ),
     );
   }
@@ -279,10 +176,10 @@ String _initialsFor(Profile? profile) {
 
 /// "Prénom Nom", falling back to the username and then to a neutral label.
 String _displayNameFor(Profile? profile) {
-  final full = [profile?.name ?? '', profile?.surname ?? '']
-      .where((part) => part.trim().isNotEmpty)
-      .join(' ')
-      .trim();
+  final full = [
+    profile?.name ?? '',
+    profile?.surname ?? '',
+  ].where((part) => part.trim().isNotEmpty).join(' ').trim();
   if (full.isNotEmpty) return full;
 
   final username = profile?.username ?? '';

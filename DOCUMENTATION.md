@@ -76,9 +76,12 @@ lib/
     ├── map/presentation/         # map page, widgets (MapLibre, pins)
     ├── chats/presentation/
     ├── circles/presentation/
-    ├── friends/presentation/
+    ├── friends/
+    │   ├── data/                 # people search, friend requests (Supabase)
+    │   ├── domain/               # Person, Friendship, FriendRepository
+    │   └── presentation/         # FriendController, search section widgets
     ├── invitations/presentation/
-    └── profile/presentation/
+    └── profile/presentation/     # account page, settings page
 ```
 
 ### 2.2 Dependency rule
@@ -244,13 +247,19 @@ final colors = Theme.of(context).extension<CustomColors>()!;
 ```
 
 Light/dark mode follows `AppThemes.themeModeValue` (`ThemeMode.system` by
-default) and can be forced with `AppThemes.setThemeMode(...)`. The active theme
-is resolved by `MaterialApp`: **do not branch on `Brightness` by hand**, reading
-the extensions is enough.
+default) and can be forced with `AppThemes.setThemeMode(...)`, which the
+"Mode sombre" switch on the account page does. The choice is saved through a
+`ThemeModeStore` (`lib/core/theme/theme_mode_store.dart`, `shared_preferences`
+in the app) and restored by `main` with `AppThemes.restoreThemeMode(...)` before
+`runApp`. The active theme is resolved by `MaterialApp`: **do not branch on
+`Brightness` by hand** for styling, reading the extensions is enough.
 
 ### 2.8 Routing and shell
 
-- `AppRoutes` centralises named routes (`/events`, `/map`, … and `/events/:id`).
+- `AppRoutes` centralises named routes (`/events`, `/map`, … `/events/:id` and
+  `/settings`). Routes to feature pages (such as `/settings` → `SettingsPage`)
+  are built by `onGenerateAppRoute` in `lib/app/app.dart`, which falls back to
+  `AppRoutes.onGenerateRoute` for the core ones.
 - `CurrentRoute.name` (a `ValueNotifier`) tracks the top route via
   `currentRouteObserver`, registered on `MaterialApp`.
 - `NavBarShell` hides the bottom bar when the current route matches

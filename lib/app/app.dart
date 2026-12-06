@@ -4,6 +4,7 @@ import '../core/di/providers.dart';
 import '../core/routing/app_routes.dart';
 import '../core/theme/app_themes.dart';
 import '../features/auth/presentation/auth_gate.dart';
+import '../features/profile/presentation/settings_page.dart';
 
 /// Root widget: wires the controller layer, theme and navigation.
 class MyApp extends StatelessWidget {
@@ -22,7 +23,7 @@ class MyApp extends StatelessWidget {
             darkTheme: AppThemes.darkTheme,
             themeMode: mode,
             navigatorObservers: [currentRouteObserver],
-            onGenerateRoute: _onGenerateRoute,
+            onGenerateRoute: onGenerateAppRoute,
             home: const AuthGate(),
           );
         },
@@ -33,29 +34,17 @@ class MyApp extends StatelessWidget {
 
 /// Handles the named routes declared in [AppRoutes].
 ///
-/// Only the nav-hiding detail routes are wired up for now; the four tab pages
-/// are hosted directly by [NavBarShell] and are not pushed as routes. The
-/// create-event window is not a route — it is shown over the map rather than
-/// pushed onto the navigator.
-Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
-  if (AppRoutes.isNavHidden(settings.name)) {
+/// Lives in the app layer because it is the one place allowed to reach into
+/// every feature; the core routes (the event detail placeholder) come from
+/// [AppRoutes.onGenerateRoute]. The four tab pages are hosted directly by
+/// `NavBarShell` and are not pushed as routes. The create-event window is not
+/// a route — it is shown over the map rather than pushed onto the navigator.
+Route<dynamic>? onGenerateAppRoute(RouteSettings settings) {
+  if (settings.name == AppRoutes.settings) {
     return MaterialPageRoute<void>(
       settings: settings,
-      builder: (_) => const _EventDetailPlaceholder(),
+      builder: (_) => const SettingsPage(),
     );
   }
-  return null;
-}
-
-/// Stand-in for the real event detail screen.
-///
-/// Its only job right now is to prove that pushing a detail route hides the
-/// bottom navigation bar, and popping it brings the bar back.
-class _EventDetailPlaceholder extends StatelessWidget {
-  const _EventDetailPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: Text('Event details')));
-  }
+  return AppRoutes.onGenerateRoute(settings);
 }

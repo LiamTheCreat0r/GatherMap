@@ -19,13 +19,17 @@ import '../../features/events/domain/event_guest_repository.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
+import '../../features/friends/data/friend_mapper.dart';
+import '../../features/friends/data/friend_remote_data_source.dart';
+import '../../features/friends/data/friend_repository_impl.dart';
+import '../../features/friends/domain/friend_repository.dart';
+import '../../features/friends/presentation/blocked_user_controller.dart';
+import '../../features/friends/presentation/friend_controller.dart';
 import '../../features/invitations/data/event_invite_mapper.dart';
 import '../../features/invitations/data/event_invite_remote_data_source.dart';
 import '../../features/invitations/data/event_invite_repository_impl.dart';
 import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
-import '../../features/friends/presentation/blocked_user_controller.dart';
-import '../../features/friends/presentation/friend_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 
 /// The concrete implementations the app runs against.
@@ -35,14 +39,15 @@ import '../../features/profile/presentation/profile_controller.dart';
 /// be assembled before `Supabase.initialize` runs (and in tests, where it
 /// never runs).
 class AppDependencies {
-  /// [eventRepository], [eventGuestRepository] and [eventInviteRepository]
-  /// replace the Supabase-backed ones, so widget tests can mount the real
-  /// provider scope on in-memory fakes.
+  /// [eventRepository], [eventGuestRepository], [eventInviteRepository] and
+  /// [friendRepository] replace the Supabase-backed ones, so widget tests can
+  /// mount the real provider scope on in-memory fakes.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
     EventInviteRepository? eventInviteRepository,
+    FriendRepository? friendRepository,
   }) : _service = service ?? SupabaseService() {
     this.eventRepository =
         eventRepository ??
@@ -62,6 +67,12 @@ class AppDependencies {
           EventInviteRemoteDataSource(_service),
           const EventInviteMapper(),
         );
+    this.friendRepository =
+        friendRepository ??
+        SupabaseFriendRepository(
+          FriendRemoteDataSource(_service),
+          const FriendMapper(),
+        );
   }
 
   final SupabaseService _service;
@@ -74,6 +85,9 @@ class AppDependencies {
 
   /// Friends and circles for the invite page shown after creating an event.
   late final EventInviteRepository eventInviteRepository;
+
+  /// People search and the friend graph.
+  late final FriendRepository friendRepository;
 
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
@@ -115,7 +129,12 @@ Widget buildProviderScope({
       ChangeNotifierProvider(create: (_) => CircleMemberController()),
       ChangeNotifierProvider(create: (_) => ChatController()),
       ChangeNotifierProvider(create: (_) => MessageController()),
-      ChangeNotifierProvider(create: (_) => FriendController()),
+      // Same shape as the profile: the friend graph belongs to the signed-in
+      // user, so it follows AuthController and reloads on a new session.
+      ChangeNotifierProxyProvider<AuthController, FriendController>(
+        create: (_) => FriendController(deps.friendRepository),
+        update: (_, auth, friends) => friends!..syncSession(auth.userId),
+      ),
       ChangeNotifierProvider(create: (_) => BlockedUserController()),
     ],
     child: child,

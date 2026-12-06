@@ -12,7 +12,7 @@ Future<String> _platformVersion() async {
   return '${info.version} (${info.buildNumber})';
 }
 
-/// Small sign-off at the bottom of the account page: the mascot, the app name
+/// Small sign-off at the bottom of the settings page: the mascot, the app name
 /// and its version.
 ///
 /// The version is read once; if the platform cannot report it, the line is
