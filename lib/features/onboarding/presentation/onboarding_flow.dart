@@ -9,14 +9,16 @@ import '../../../core/widgets/page_header.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../auth/presentation/auth_validators.dart';
 import '../../profile/presentation/profile_controller.dart';
+import 'widgets/onboarding_progress.dart';
 
 /// Three-step profile completion, shown once per new account.
 ///
-/// It collects what sign-up could not: a unique username, the birth date, the
-/// city and the privacy preference. The answers are held in this widget and
-/// written in one go by [ProfileController.completeOnboarding], so backing out
-/// half-way leaves nothing behind — and the gate replaces this screen with the
-/// app as soon as the profile comes back marked complete.
+/// It follows `SignUpPage` in the same [OnboardingProgress] bar (steps 2 to 4)
+/// and collects what sign-up does not: the names, a unique username, the birth
+/// date, the city and the privacy preference. The answers are held in this
+/// widget and written in one go by [ProfileController.completeOnboarding], so
+/// backing out half-way leaves nothing behind — and the gate replaces this
+/// screen with the app as soon as the profile comes back marked complete.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -50,7 +52,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   @override
   void initState() {
     super.initState();
-    // The trigger already copied the names out of the sign-up metadata.
+    // Prefilled from whatever the `on_auth_user_created` trigger copied out of
+    // the user metadata (an OAuth provider may send names; email sign-up does
+    // not).
     final profile = context.read<ProfileController>().current;
     _nameController.text = profile?.name ?? '';
     _surnameController.text = profile?.surname ?? '';
@@ -182,21 +186,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               icon: const Icon(Icons.logout, color: Colors.white),
             ),
           ),
-          LinearProgressIndicator(
-            value: (_step + 1) / _stepCount,
-            minHeight: 4,
-            color: colors.accentColor,
-            backgroundColor: colors.discreetBackgroundColor,
+          // Sign-up was step 1, so the profile steps are 2 to 4.
+          OnboardingProgress(
+            step: onboardingStepCount - _stepCount + _step + 1,
           ),
           Expanded(
             child: PageView(
               controller: _pageController,
               physics: const NeverScrollableScrollPhysics(),
-              children: [
-                _identityStep(),
-                _locationStep(),
-                _privacyStep(),
-              ],
+              children: [_identityStep(), _locationStep(), _privacyStep()],
             ),
           ),
           _footer(auth),
@@ -338,7 +336,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
     final rows = <(String, String)>[
       ('Pseudo', '@${_usernameController.text.trim()}'),
-      ('Nom', '${_nameController.text.trim()} ${_surnameController.text.trim()}'),
+      (
+        'Nom',
+        '${_nameController.text.trim()} ${_surnameController.text.trim()}',
+      ),
       ('Ville', _cityController.text.trim()),
       ('Naissance', _formatDate(_birthdate)),
     ];

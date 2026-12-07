@@ -5,15 +5,16 @@ import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/page_header.dart';
+import '../../onboarding/presentation/widgets/onboarding_progress.dart';
 import 'auth_controller.dart';
 import 'auth_validators.dart';
 
-/// Account creation.
+/// Account creation: step 1 of the [OnboardingProgress] flow.
 ///
-/// The first and last names are sent as user metadata, so the
-/// `on_auth_user_created` trigger can seed the profile row; the username and the
-/// rest of the profile are collected by the onboarding flow once the account
-/// exists.
+/// Only the credentials are asked here. The names, username and the rest of
+/// the profile are collected by `OnboardingFlow`, which the gate shows as soon
+/// as the new session lands — so the user is signed in straight away and the
+/// bar simply carries on to step 2.
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
 
@@ -23,16 +24,12 @@ class SignUpPage extends StatefulWidget {
 
 class _SignUpPageState extends State<SignUpPage> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _surnameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmationController = TextEditingController();
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _surnameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmationController.dispose();
@@ -47,14 +44,13 @@ class _SignUpPageState extends State<SignUpPage> {
     final created = await auth.signUp(
       email: _emailController.text.trim(),
       password: _passwordController.text,
-      name: _nameController.text.trim(),
-      surname: _surnameController.text.trim(),
     );
     if (!mounted || !created) return;
 
-    // Back to the gate: it shows the app when Supabase returned a session
-    // (confirmation disabled) and the login screen, with its "confirm your
-    // email" notice, when it did not.
+    // Back to the gate. With email confirmation off (the project's setting)
+    // Supabase returned a session, so the gate already shows onboarding at
+    // step 2; with it on, the login screen shows its "confirm your email"
+    // notice instead.
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
@@ -62,6 +58,7 @@ class _SignUpPageState extends State<SignUpPage> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final colors = context.colors;
+    final textStyles = context.textStyles;
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
@@ -75,33 +72,31 @@ class _SignUpPageState extends State<SignUpPage> {
               icon: const Icon(Icons.arrow_back, color: Colors.white),
             ),
           ),
+          const OnboardingProgress(step: 1),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
               child: AutofillGroup(
                 child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      AppTextField(
-                        controller: _nameController,
-                        label: 'Prénom',
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.givenName],
-                        validator: validateRequired,
-                        enabled: !auth.isLoading,
+                      Text(
+                        'Bienvenue !',
+                        style: textStyles.mainTitleStyle.copyWith(
+                          color: colors.primaryTextColor,
+                        ),
                       ),
-                      const SizedBox(height: 16),
-                      AppTextField(
-                        controller: _surnameController,
-                        label: 'Nom',
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.familyName],
-                        validator: validateRequired,
-                        enabled: !auth.isLoading,
+                      const SizedBox(height: 6),
+                      Text(
+                        'Une adresse e-mail et un mot de passe pour commencer. '
+                        'Votre profil vient juste après.',
+                        style: textStyles.bodyTextStyle.copyWith(
+                          color: colors.secondaryTextColor,
+                        ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       AppTextField(
                         controller: _emailController,
                         label: 'Adresse e-mail',
@@ -133,20 +128,41 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                         enabled: !auth.isLoading,
                       ),
-                      AppErrorText(
-                        message: auth.hasError
-                            ? authErrorMessage(auth.error)
-                            : null,
-                      ),
-                      const SizedBox(height: 24),
-                      AppPrimaryButton(
-                        label: 'Créer mon compte',
-                        isLoading: auth.isLoading,
-                        onPressed: _signUp,
-                      ),
                     ],
                   ),
                 ),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppErrorText(
+                    message: auth.hasError
+                        ? authErrorMessage(auth.error)
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                  AppPrimaryButton(
+                    label: 'Créer mon compte',
+                    isLoading: auth.isLoading,
+                    onPressed: _signUp,
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: auth.isLoading
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.secondaryTextColor,
+                    ),
+                    child: const Text('J\'ai déjà un compte'),
+                  ),
+                ],
               ),
             ),
           ),

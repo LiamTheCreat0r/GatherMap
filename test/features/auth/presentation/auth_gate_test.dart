@@ -123,6 +123,8 @@ void main() {
 
     expect(find.byType(OnboardingFlow), findsOneWidget);
     expect(find.text('Faisons connaissance'), findsOneWidget);
+    // Sign-up was step 1 of the same bar.
+    expect(find.text('Étape 2 sur 4'), findsOneWidget);
     expect(find.text('app-ready'), findsNothing);
   });
 
