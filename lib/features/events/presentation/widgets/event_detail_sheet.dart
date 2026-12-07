@@ -14,6 +14,7 @@ import '../../domain/event_guest.dart';
 import '../event_controller.dart';
 import '../event_formatters.dart';
 import '../event_guest_controller.dart';
+import 'bring_list_tab.dart';
 import 'event_form_fields.dart';
 
 /// The tabs of the event detail sheet, in display order.
@@ -435,6 +436,21 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     );
   }
 
+  /// The bring-list of [event] (the live one, so edits to its date move the
+  /// lock at once) for the signed-in viewer. Attendance comes from the
+  /// viewer's own invitation, which RLS always lets them read.
+  Widget _bringTab(EventGuestController guests, Event event) {
+    final viewerId = widget.currentUserId;
+    final viewerAccepted = guests.guests.any(
+      (guest) => guest.person.id == viewerId && guest.accepted == true,
+    );
+    return BringListTab(
+      event: event,
+      viewerId: viewerId,
+      viewerAccepted: viewerAccepted,
+    );
+  }
+
   Widget _buildTab(
     EventGuestController controller, {
     required Event event,
@@ -472,13 +488,7 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         colors: colors,
         textStyles: textStyles,
       ),
-      _DetailTab.bring => _EmptyTab(
-        icon: Icons.shopping_bag_outlined,
-        title: 'Aucune liste',
-        message: 'Les objets à apporter ne sont pas encore disponibles.',
-        colors: colors,
-        textStyles: textStyles,
-      ),
+      _DetailTab.bring => _bringTab(controller, event),
       _DetailTab.photos => _EmptyTab(
         icon: Icons.photo_camera_outlined,
         title: 'Aucune photo',

@@ -8,6 +8,9 @@ import '../../features/chats/presentation/message_controller.dart';
 import '../../features/circles/presentation/circle_controller.dart';
 import '../../features/circles/presentation/circle_member_controller.dart';
 import '../../features/events/data/address_service.dart';
+import '../../features/events/data/bring_list_mapper.dart';
+import '../../features/events/data/bring_list_remote_data_source.dart';
+import '../../features/events/data/bring_list_repository_impl.dart';
 import '../../features/events/data/event_guest_mapper.dart';
 import '../../features/events/data/event_guest_remote_data_source.dart';
 import '../../features/events/data/event_guest_repository_impl.dart';
@@ -15,8 +18,10 @@ import '../../features/events/data/event_mapper.dart';
 import '../../features/events/data/event_remote_data_source.dart';
 import '../../features/events/data/event_repository_impl.dart';
 import '../../features/events/domain/address_search.dart';
+import '../../features/events/domain/bring_list_repository.dart';
 import '../../features/events/domain/event_guest_repository.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../../features/events/presentation/bring_list_controller.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
 import '../../features/friends/data/friend_mapper.dart';
@@ -39,13 +44,15 @@ import '../../features/profile/presentation/profile_controller.dart';
 /// be assembled before `Supabase.initialize` runs (and in tests, where it
 /// never runs).
 class AppDependencies {
-  /// [eventRepository], [eventGuestRepository], [eventInviteRepository] and
-  /// [friendRepository] replace the Supabase-backed ones, so widget tests can
-  /// mount the real provider scope on in-memory fakes.
+  /// [eventRepository], [eventGuestRepository], [bringListRepository],
+  /// [eventInviteRepository] and [friendRepository] replace the
+  /// Supabase-backed ones, so widget tests can mount the real provider scope
+  /// on in-memory fakes.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
+    BringListRepository? bringListRepository,
     EventInviteRepository? eventInviteRepository,
     FriendRepository? friendRepository,
   }) : _service = service ?? SupabaseService() {
@@ -60,6 +67,12 @@ class AppDependencies {
         SupabaseEventGuestRepository(
           EventGuestRemoteDataSource(_service),
           const EventGuestMapper(),
+        );
+    this.bringListRepository =
+        bringListRepository ??
+        SupabaseBringListRepository(
+          BringListRemoteDataSource(_service),
+          const BringListMapper(),
         );
     this.eventInviteRepository =
         eventInviteRepository ??
@@ -82,6 +95,9 @@ class AppDependencies {
 
   /// Guests and organiser lookup for the event detail sheet.
   late final EventGuestRepository eventGuestRepository;
+
+  /// The event bring-list ("qui ramène quoi ?").
+  late final BringListRepository bringListRepository;
 
   /// Friends and circles for the invite page shown after creating an event.
   late final EventInviteRepository eventInviteRepository;
@@ -123,6 +139,9 @@ Widget buildProviderScope({
       ),
       ChangeNotifierProvider(
         create: (_) => EventGuestController(deps.eventGuestRepository),
+      ),
+      ChangeNotifierProvider(
+        create: (_) => BringListController(deps.bringListRepository),
       ),
       ChangeNotifierProvider(create: (_) => EventInvitationController()),
       ChangeNotifierProvider(create: (_) => CircleController()),
