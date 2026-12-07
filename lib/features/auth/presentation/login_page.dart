@@ -54,9 +54,9 @@ class _LoginPageState extends State<LoginPage> {
     final launched = await auth.signInWithOAuth(provider);
     if (!mounted || launched) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(authErrorMessage(auth.error))),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(authErrorMessage(auth.error))));
   }
 
   /// Asks for a fresh confirmation link. A failure is left to the inline error
@@ -69,6 +69,13 @@ class _LoginPageState extends State<LoginPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Nouvel e-mail de confirmation envoyé.')),
     );
+  }
+
+  /// Opens step 1 of the sign-up flow, without the failure of an earlier
+  /// sign-in attempt following the user there.
+  void _openSignUp() {
+    context.read<AuthController>().clearError();
+    _open(const SignUpPage(), AppRoutes.signUp);
   }
 
   void _open(Widget page, String routeName) {
@@ -155,6 +162,12 @@ class _LoginPageState extends State<LoginPage> {
                       isLoading: auth.isLoading,
                       onPressed: _signIn,
                     ),
+                    const SizedBox(height: 12),
+                    AppSecondaryButton(
+                      label: 'Créer un compte',
+                      accent: true,
+                      onPressed: auth.isLoading ? null : _openSignUp,
+                    ),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
@@ -176,43 +189,13 @@ class _LoginPageState extends State<LoginPage> {
                     AppSecondaryButton(
                       label: 'Continuer avec Google',
                       isLoading: auth.isLoading,
-                      onPressed: () =>
-                          _signInWithOAuth(OAuthProvider.google),
+                      onPressed: () => _signInWithOAuth(OAuthProvider.google),
                     ),
                     const SizedBox(height: 12),
                     AppSecondaryButton(
                       label: 'Continuer avec Apple',
                       isLoading: auth.isLoading,
                       onPressed: () => _signInWithOAuth(OAuthProvider.apple),
-                    ),
-                    const SizedBox(height: 28),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Pas encore de compte ?',
-                          style: textStyles.bodyTextStyle.copyWith(
-                            color: colors.secondaryTextColor,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: auth.isLoading
-                              ? null
-                              : () => _open(
-                                  const SignUpPage(),
-                                  AppRoutes.signUp,
-                                ),
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.accentColor,
-                          ),
-                          child: Text(
-                            'Créer un compte',
-                            style: textStyles.actionStyle.copyWith(
-                              color: colors.accentColor,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),

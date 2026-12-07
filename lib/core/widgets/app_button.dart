@@ -53,17 +53,23 @@ class AppPrimaryButton extends StatelessWidget {
 
 /// Full-width outlined action, used for the OAuth providers and secondary
 /// choices next to [AppPrimaryButton].
+///
+/// [accent] draws the label and border in the brand colour, for a second
+/// choice that should stand out as much as the primary one without competing
+/// with its fill — « Créer un compte » under « Se connecter ».
 class AppSecondaryButton extends StatelessWidget {
   const AppSecondaryButton({
     super.key,
     required this.label,
     this.onPressed,
     this.isLoading = false,
+    this.accent = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -74,9 +80,14 @@ class AppSecondaryButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: colors.primaryTextColor,
+          foregroundColor: accent
+              ? colors.accentColor
+              : colors.primaryTextColor,
           backgroundColor: colors.cardColor,
-          side: BorderSide(color: colors.borderColor),
+          side: BorderSide(
+            color: accent ? colors.accentColor : colors.borderColor,
+            width: accent ? 1.5 : 1,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),

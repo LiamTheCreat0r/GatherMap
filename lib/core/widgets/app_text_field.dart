@@ -49,6 +49,17 @@ class AppTextField extends StatefulWidget {
 class _AppTextFieldState extends State<AppTextField> {
   late bool _obscured = widget.obscureText;
 
+  /// Focus node of the show/hide toggle. Left out of traversal so the
+  /// keyboard's "next" action moves on to the following field instead of
+  /// stopping on the eye icon; a tap still works.
+  final _toggleFocusNode = FocusNode(skipTraversal: true);
+
+  @override
+  void dispose() {
+    _toggleFocusNode.dispose();
+    super.dispose();
+  }
+
   @override
   void didUpdateWidget(AppTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -77,9 +88,7 @@ class _AppTextFieldState extends State<AppTextField> {
       validator: widget.validator,
       autofillHints: widget.autofillHints,
       onChanged: widget.onChanged,
-      style: textStyles.bodyTextStyle.copyWith(
-        color: colors.primaryTextColor,
-      ),
+      style: textStyles.bodyTextStyle.copyWith(color: colors.primaryTextColor),
       cursorColor: colors.accentColor,
       decoration: InputDecoration(
         labelText: widget.label,
@@ -103,6 +112,7 @@ class _AppTextFieldState extends State<AppTextField> {
         focusedErrorBorder: border(colors.dangerColor, 2),
         suffixIcon: widget.obscureText
             ? IconButton(
+                focusNode: _toggleFocusNode,
                 onPressed: () => setState(() => _obscured = !_obscured),
                 tooltip: _obscured ? 'Afficher' : 'Masquer',
                 icon: Icon(
