@@ -1,247 +1,181 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/custom_colors.dart';
 import '../../../core/theme/custom_text_styles.dart';
 import '../../../core/widgets/avatar_row.dart';
+import '../../../core/widgets/loading_dots.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/section_title.dart';
+import '../domain/chat_list_rules.dart';
+import '../domain/chat_summary.dart';
+import 'chat_formatters.dart';
+import 'chat_list_controller.dart';
 
-enum ChatType { circle, event, friend }
-
-/// Minimal chat shape used to render the Messages list before chats are fetched.
-class ChatItem {
-  const ChatItem({
-    required this.name,
-    required this.lastMessageDate,
-    required this.lastMessage,
-    required this.lastUser,
-    required this.numberNewMessages,
-    required this.emojiIcon,
-    required this.chatType,
-    this.members = const [],
-  });
-
-  /// Conversation title, such as a circle, event, or friend's name.
-  final String name;
-
-  /// Date and time when the latest message was sent.
-  final DateTime lastMessageDate;
-
-  /// The content of the latest message.
-  final String lastMessage;
-
-  /// The user who sent the latest message.
-  final String lastUser;
-
-  final int numberNewMessages;
-
-  /// Emoji displayed as the conversation avatar.
-  final String emojiIcon;
-
-  /// Display names of the people in the conversation.
-  final List<String> members;
-
-  /// Whether this conversation belongs to a circle, an event, or a friend.
-  final ChatType chatType;
-
-  /// Whether [lastMessageDate] is before [now].
-  bool isUpcoming(DateTime now) => lastMessageDate.isBefore(now);
-}
-
-/// Placeholder chats around Toulouse with recent message dates.
-List<ChatItem> _placeholderChats() {
-  final now = DateTime.now();
-  return [
-    ChatItem(
-      name: 'Les bons plans des Carmes',
-      lastMessageDate: now.subtract(const Duration(minutes: 8)),
-      lastMessage: 'On se retrouve place du Salin ?',
-      lastUser: 'Léa',
-      numberNewMessages: 2,
-      emojiIcon: '☕',
-      chatType: ChatType.circle,
-      members: const ['Léa', 'Hugo', 'Inès', 'Thomas'],
-    ),
-    ChatItem(
-      name: 'Balade le long du canal du Midi',
-      lastMessageDate: now.subtract(const Duration(hours: 2)),
-      lastMessage: 'J’apporte de quoi grignoter !',
-      lastUser: 'Manon',
-      numberNewMessages: 0,
-      emojiIcon: '🚲',
-      chatType: ChatType.circle,
-      members: const ['Manon', 'Yanis', 'Camille'],
-    ),
-    ChatItem(
-      name: 'Pique-nique à la Prairie des Filtres',
-      lastMessageDate: now.subtract(const Duration(minutes: 24)),
-      lastMessage: 'Le soleil est au rendez-vous 🌞',
-      lastUser: 'Sarah',
-      numberNewMessages: 3,
-      emojiIcon: '🧺',
-      chatType: ChatType.event,
-      members: const ['Jules', 'Sarah', 'Nina', 'Maxime', 'Lou'],
-    ),
-    ChatItem(
-      name: 'Marché de Saint-Cyprien',
-      lastMessageDate: now.subtract(const Duration(days: 1, hours: 3)),
-      lastMessage: 'Les fraises étaient délicieuses !',
-      lastUser: 'Élodie',
-      numberNewMessages: 0,
-      emojiIcon: '🍓',
-      chatType: ChatType.event,
-      members: const ['Élodie', 'Paul', 'Mila'],
-    ),
-    ChatItem(
-      name: 'Camille Martin',
-      lastMessageDate: now.subtract(const Duration(minutes: 3)),
-      lastMessage: 'On prend un café aux Carmes ?',
-      lastUser: 'Camille',
-      numberNewMessages: 1,
-      emojiIcon: '👋',
-      chatType: ChatType.friend,
-    ),
-    ChatItem(
-      name: 'Théo Bernard',
-      lastMessageDate: now.subtract(const Duration(hours: 5)),
-      lastMessage: 'Je suis près de la place du Capitole',
-      lastUser: 'Théo',
-      numberNewMessages: 0,
-      emojiIcon: '🙂',
-      chatType: ChatType.friend,
-    ),
-  ];
-}
-
-/// Messages tab: an orange header over a scrollable, sectioned list of
-/// circle, event and friend conversations.
+/// Messages tab: the user's event, circle and friend conversations, in that
+/// order, with a « + » that creates a circle.
 ///
+/// Event chats leave this list 12 hours after their event starts
+/// ([ChatRules.eventChatWindow]); they stay reachable from the event's sheet.
 /// All colours and text styles come from the [CustomColors] and
-/// [CustomTextStyles] theme extensions, so light and dark mode are handled by
-/// the active theme with no branching here.
+/// [CustomTextStyles] theme extensions.
 class ChatPage extends StatelessWidget {
   const ChatPage({super.key});
+
+  /// Opens the create-circle form, then the new circle's conversation.
+  static Future<void> _createCircle(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    final list = context.read<ChatListController>();
+    final circleId = await navigator.pushNamed<String>(AppRoutes.createCircle);
+    if (circleId == null) return;
+
+    await list.load();
+    final chat = list.forCircle(circleId);
+    if (chat == null) return;
+    unawaited(
+      navigator.pushNamed(AppRoutes.conversationPath(chat.id), arguments: chat),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<CustomColors>()!;
-    final textStyles = Theme.of(context).extension<CustomTextStyles>()!;
-
-    final chats = _placeholderChats();
-    final friendChats = chats
-        .where((e) => e.chatType == ChatType.friend)
-        .toList();
-    final circleChats = chats
-        .where((e) => e.chatType == ChatType.circle)
-        .toList();
-    final eventChats = chats
-        .where((e) => e.chatType == ChatType.event)
-        .toList();
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
+      floatingActionButton: FloatingActionButton(
+        key: const ValueKey('chat-create-circle'),
+        tooltip: 'Nouveau cercle',
+        backgroundColor: colors.accentColor,
+        foregroundColor: Colors.white,
+        onPressed: () => _createCircle(context),
+        child: const Icon(Icons.add),
+      ),
       body: Column(
         children: [
           const PageHeader(title: 'Messages', showLogo: true),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (friendChats.isNotEmpty) ...[
-                  SectionTitle(
-                    label: 'AMIS',
-                    textStyles: textStyles,
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < friendChats.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    _ChatRow(
-                      chat: friendChats[i],
-                      colors: colors,
-                      textStyles: textStyles,
-                    ),
-                  ],
-                ],
-
-                if (friendChats.isNotEmpty && circleChats.isNotEmpty ||
-                    friendChats.isNotEmpty && eventChats.isNotEmpty)
-                  const SizedBox(height: 30),
-
-                if (circleChats.isNotEmpty) ...[
-                  SectionTitle(
-                    label: 'CERCLES',
-                    textStyles: textStyles,
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < circleChats.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    _ChatRow(
-                      chat: circleChats[i],
-                      colors: colors,
-                      textStyles: textStyles,
-                    ),
-                  ],
-                ],
-
-                if (circleChats.isNotEmpty && eventChats.isNotEmpty ||
-                    friendChats.isNotEmpty && eventChats.isNotEmpty)
-                  const SizedBox(height: 30),
-
-                if (eventChats.isNotEmpty) ...[
-                  SectionTitle(
-                    label: 'ÉVÉNEMENTS',
-                    textStyles: textStyles,
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < eventChats.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    _ChatRow(
-                      chat: eventChats[i],
-                      colors: colors,
-                      textStyles: textStyles,
-                    ),
-                  ],
-                ],
-              ],
+            child: Consumer<ChatListController>(
+              builder: (context, controller, _) => _body(context, controller),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _body(BuildContext context, ChatListController controller) {
+    final colors = Theme.of(context).extension<CustomColors>()!;
+    final textStyles = Theme.of(context).extension<CustomTextStyles>()!;
+
+    if (!controller.hasLoaded) {
+      if (controller.hasError) {
+        return _Notice(
+          icon: Icons.error_outline,
+          message: controller.error ?? 'Impossible de charger vos messages.',
+          action: TextButton(
+            onPressed: controller.load,
+            child: const Text('Réessayer'),
+          ),
+        );
+      }
+      return Center(child: LoadingDots(color: colors.accentColor));
+    }
+
+    final sections = controller.sections;
+    if (sections.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: controller.load,
+        child: ListView(
+          children: const [
+            _Notice(
+              icon: Icons.forum_outlined,
+              message:
+                  'Aucune conversation pour l’instant.\n'
+                  'Ajoutez des amis depuis votre profil, ou créez un cercle '
+                  'avec « + ».',
+            ),
+          ],
+        ),
+      );
+    }
+
+    final me = controller.userId;
+    final groups = [
+      ('ÉVÉNEMENTS', sections.events),
+      ('CERCLES', sections.circles),
+      ('AMIS', sections.friends),
+    ].where((group) => group.$2.isNotEmpty).toList();
+
+    return RefreshIndicator(
+      onRefresh: controller.load,
+      child: ListView(
+        key: const ValueKey('chat-list'),
+        // Room under the last row for the « + » button.
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        children: [
+          for (var g = 0; g < groups.length; g++) ...[
+            if (g > 0) const SizedBox(height: 30),
+            SectionTitle(
+              label: groups[g].$1,
+              textStyles: textStyles,
+              colors: colors,
+            ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < groups[g].$2.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _ChatRow(
+                chat: groups[g].$2[i],
+                viewerId: me,
+                colors: colors,
+                textStyles: textStyles,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
 }
 
-/// One full-width clickable chat row: a fixed-width date block plus a flexible
-/// information card.
+/// One full-width clickable conversation: icon plus title, preview and
+/// members.
 class _ChatRow extends StatelessWidget {
   const _ChatRow({
     required this.chat,
+    required this.viewerId,
     required this.colors,
     required this.textStyles,
   });
 
-  final ChatItem chat;
+  final ChatSummary chat;
+  final String? viewerId;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => Navigator.pushNamed(context, '/chat/placeholder'),
+      key: ValueKey('chat-row-${chat.id}'),
+      onTap: () => Navigator.pushNamed(
+        context,
+        AppRoutes.conversationPath(chat.id),
+        arguments: chat,
+      ),
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
         height: 70,
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             _ChatIcon(chat: chat, colors: colors, textStyles: textStyles),
             const SizedBox(width: 12),
             Expanded(
               child: _InfoCard(
                 chat: chat,
+                viewerId: viewerId,
                 colors: colors,
                 textStyles: textStyles,
               ),
@@ -260,45 +194,52 @@ class _ChatIcon extends StatelessWidget {
     required this.textStyles,
   });
 
-  final ChatItem chat;
+  final ChatSummary chat;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
   @override
   Widget build(BuildContext context) {
+    final Widget content = switch (chat.kind) {
+      ChatKind.event => Text(
+        chat.emoji.isEmpty ? '📅' : chat.emoji,
+        textAlign: TextAlign.center,
+        style: textStyles.subTitleStyle.copyWith(
+          color: colors.primaryTextColor,
+        ),
+      ),
+      ChatKind.circle => Icon(
+        Icons.groups_2_outlined,
+        color: colors.accentColor,
+        size: 26,
+      ),
+      ChatKind.friend => _SquareInitial(
+        name: chat.displayTitle,
+        index: (chat.friendId ?? chat.id).hashCode,
+      ),
+    };
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Container(
           width: 50,
           height: 50,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: colors.translucentSurfaceColor,
             border: Border.all(color: colors.borderColor, width: 1),
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
-          child: chat.chatType == ChatType.friend
-              ? ClipRect(
-                  child: _ChatAvatar(
-                    name: chat.name,
-                    index: 0,
-                    ringColor: colors.cardColor,
-                  ),
-                )
-              : Text(
-                  chat.emojiIcon,
-                  textAlign: TextAlign.center,
-                  style: textStyles.subTitleStyle.copyWith(
-                    color: colors.primaryTextColor,
-                  ),
-                ),
+          child: content,
         ),
-        if (chat.numberNewMessages > 0)
+        if (chat.unreadCount > 0)
           Positioned(
             top: -5,
             right: -5,
             child: Container(
+              key: ValueKey('chat-unread-${chat.id}'),
               constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               alignment: Alignment.center,
@@ -308,9 +249,7 @@ class _ChatIcon extends StatelessWidget {
                 border: Border.all(color: colors.mainBackgroundColor, width: 2),
               ),
               child: Text(
-                chat.numberNewMessages > 99
-                    ? '99+'
-                    : chat.numberNewMessages.toString(),
+                chat.unreadCount > 99 ? '99+' : chat.unreadCount.toString(),
                 style: textStyles.labelStyle.copyWith(
                   color: Colors.white,
                   fontSize: 10,
@@ -324,114 +263,157 @@ class _ChatIcon extends StatelessWidget {
   }
 }
 
-/// Flexible rounded information card: title, meta line and attendee avatars,
-/// with a trailing chevron (upcoming) or photo indicator (past).
+/// Title, time, last message and, for a circle, its members.
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
     required this.chat,
+    required this.viewerId,
     required this.colors,
     required this.textStyles,
   });
 
-  final ChatItem chat;
+  final ChatSummary chat;
+  final String? viewerId;
   final CustomColors colors;
   final CustomTextStyles textStyles;
 
-  String _formatMessageTime(DateTime date) =>
-      '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  String get _preview {
+    final last = chat.lastMessage;
+    if (last == null) {
+      return switch (chat.kind) {
+        ChatKind.friend => 'Dites bonjour 👋',
+        ChatKind.circle => 'Aucun message pour l’instant',
+        ChatKind.event => 'Lancez la discussion',
+      };
+    }
+    if (last.senderId == viewerId) return 'Vous : ${last.content}';
+    if (chat.kind == ChatKind.friend || last.senderName.isEmpty) {
+      return last.content;
+    }
+    return '${last.senderName} : ${last.content}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final last = chat.lastMessage;
+    final unread = chat.unreadCount > 0;
+
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        chat.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textStyles.bodyTextStyle.copyWith(
-                          color: colors.primaryTextColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _formatMessageTime(chat.lastMessageDate),
-                      style: textStyles.labelStyle.copyWith(
-                        color: colors.secondaryTextColor,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  '${chat.lastUser} : ${chat.lastMessage}',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  chat.displayTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: textStyles.bodyTextStyle.copyWith(
+                    color: colors.primaryTextColor,
+                    fontWeight: unread ? FontWeight.w700 : null,
+                  ),
+                ),
+              ),
+              if (last != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  formatChatListTime(last.sentAt, DateTime.now()),
                   style: textStyles.labelStyle.copyWith(
                     color: colors.secondaryTextColor,
                   ),
                 ),
-                if (chat.members.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  AvatarRow(
-                    names: chat.members,
-                    ringColor: colors.cardColor,
-                    size: 16,
-                  ),
-                ],
               ],
+            ],
+          ),
+          const SizedBox(height: 1),
+          Text(
+            _preview,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textStyles.labelStyle.copyWith(
+              color: unread
+                  ? colors.primaryTextColor
+                  : colors.secondaryTextColor,
+              fontWeight: unread ? FontWeight.w600 : null,
             ),
           ),
+          if (chat.memberNames.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            AvatarRow(
+              names: chat.memberNames,
+              ringColor: colors.cardColor,
+              size: 16,
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// Rounded-square conversation icon, distinct from the circular [Avatar].
-class _ChatAvatar extends StatelessWidget {
-  const _ChatAvatar({
-    required this.name,
-    required this.index,
-    required this.ringColor,
-  });
+/// Rounded-square initial for a friend, distinct from the circular [Avatar].
+class _SquareInitial extends StatelessWidget {
+  const _SquareInitial({required this.name, required this.index});
 
   final String name;
   final int index;
-  final Color ringColor;
-
-  static const double _size = 48;
 
   @override
   Widget build(BuildContext context) {
     final initial = name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
-
     return Container(
-      width: _size,
-      height: _size,
+      width: 48,
+      height: 48,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: avatarPalette[index % avatarPalette.length],
+        color: avatarPalette[index.abs() % avatarPalette.length],
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         initial,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 12,
+          fontSize: 16,
           fontWeight: FontWeight.w600,
           height: 1,
         ),
+      ),
+    );
+  }
+}
+
+/// Centred icon and message, with an optional action under it.
+class _Notice extends StatelessWidget {
+  const _Notice({required this.icon, required this.message, this.action});
+
+  final IconData icon;
+  final String message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<CustomColors>()!;
+    final textStyles = Theme.of(context).extension<CustomTextStyles>()!;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 36, color: colors.secondaryTextColor),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: textStyles.bodyTextStyle.copyWith(
+              color: colors.secondaryTextColor,
+            ),
+          ),
+          ?action,
+        ],
       ),
     );
   }

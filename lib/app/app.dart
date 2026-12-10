@@ -4,6 +4,10 @@ import '../core/di/providers.dart';
 import '../core/routing/app_routes.dart';
 import '../core/theme/app_themes.dart';
 import '../features/auth/presentation/auth_gate.dart';
+import '../features/chats/domain/chat_summary.dart';
+import '../features/chats/presentation/conversation_page.dart';
+import '../features/circles/presentation/circle_info_page.dart';
+import '../features/circles/presentation/create_circle_page.dart';
 import '../features/profile/presentation/settings_page.dart';
 
 /// Root widget: wires the controller layer, theme and navigation.
@@ -40,10 +44,33 @@ class MyApp extends StatelessWidget {
 /// `NavBarShell` and are not pushed as routes. The create-event window is not
 /// a route — it is shown over the map rather than pushed onto the navigator.
 Route<dynamic>? onGenerateAppRoute(RouteSettings settings) {
-  if (settings.name == AppRoutes.settings) {
+  final name = settings.name;
+  if (name == AppRoutes.settings) {
     return MaterialPageRoute<void>(
       settings: settings,
       builder: (_) => const SettingsPage(),
+    );
+  }
+  // Before circleInfo: `/circles/new` matches `/circles/:id` too.
+  if (name == AppRoutes.createCircle) {
+    return MaterialPageRoute<String>(
+      settings: settings,
+      fullscreenDialog: true,
+      builder: (_) => const CreateCirclePage(),
+    );
+  }
+  if (AppRoutes.parameterOf(AppRoutes.circleInfo, name) case final id?) {
+    return MaterialPageRoute<bool>(
+      settings: settings,
+      builder: (_) => CircleInfoPage(circleId: id),
+    );
+  }
+  if (AppRoutes.parameterOf(AppRoutes.conversation, name) != null &&
+      settings.arguments is ChatSummary) {
+    return MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) =>
+          ConversationPage(summary: settings.arguments! as ChatSummary),
     );
   }
   return AppRoutes.onGenerateRoute(settings);

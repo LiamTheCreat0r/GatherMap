@@ -17,6 +17,22 @@ class AppRoutes {
   static const String eventDetail = '/events/:id';
   static const String settings = '/settings';
 
+  /// A conversation of the Messages list; pushed with its `ChatSummary` as
+  /// the route arguments.
+  static const String conversation = '/chats/:id';
+
+  /// The create-circle form opened by the Messages tab's « + ».
+  static const String createCircle = '/circles/new';
+
+  /// A circle's members and settings.
+  static const String circleInfo = '/circles/:id';
+
+  /// [conversation] for the chat [chatId].
+  static String conversationPath(String chatId) => '/chats/$chatId';
+
+  /// [circleInfo] for the circle [circleId].
+  static String circleInfoPath(String circleId) => '/circles/$circleId';
+
   // Auth routes — pushed over the gate, never inside the navigation shell.
   static const String login = '/login';
   static const String emailSignIn = '/login/email';
@@ -27,7 +43,13 @@ class AppRoutes {
   ///
   /// Add a pattern here (for example `'/settings/edit'`) and the navigation
   /// bar will automatically disappear while that route is on top.
-  static const List<String> hiddenNavRoutes = [eventDetail, settings];
+  static const List<String> hiddenNavRoutes = [
+    eventDetail,
+    settings,
+    conversation,
+    createCircle,
+    circleInfo,
+  ];
 
   /// Builds the core routes that are pushed by name.
   ///
@@ -51,6 +73,18 @@ class AppRoutes {
   static bool isNavHidden(String? name) {
     if (name == null || name.isEmpty) return false;
     return hiddenNavRoutes.any((pattern) => _matches(pattern, name));
+  }
+
+  /// The value of the first `:` segment of [pattern] in [name], such as `42`
+  /// for `/events/:id` and `/events/42`; `null` when [name] does not match.
+  static String? parameterOf(String pattern, String? name) {
+    if (name == null || !_matches(pattern, name)) return null;
+    final patternSegments = pattern.split('/');
+    final nameSegments = name.split('/');
+    for (var i = 0; i < patternSegments.length; i++) {
+      if (patternSegments[i].startsWith(':')) return nameSegments[i];
+    }
+    return null;
   }
 
   /// Matches a pattern such as `/events/:id` against a concrete name such as

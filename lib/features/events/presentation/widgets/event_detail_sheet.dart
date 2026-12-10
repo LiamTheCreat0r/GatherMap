@@ -8,6 +8,7 @@ import '../../../../core/theme/custom_colors.dart';
 import '../../../../core/theme/custom_text_styles.dart';
 import '../../../../core/widgets/avatar_row.dart';
 import '../../../../core/widgets/loading_dots.dart';
+import '../../../chats/presentation/widgets/event_chat_tab.dart';
 import '../../domain/address_search.dart';
 import '../../domain/event.dart';
 import '../../domain/event_guest.dart';
@@ -477,12 +478,11 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         colors: colors,
         textStyles: textStyles,
       ),
-      _DetailTab.chat => _EmptyTab(
-        icon: Icons.chat_bubble_outline,
-        title: 'Aucun message',
-        message: 'Le chat de l’événement sera disponible ici.',
-        colors: colors,
-        textStyles: textStyles,
+      // Still reachable here once the event is past and its chat has left
+      // the Messages list.
+      _DetailTab.chat => EventChatTab(
+        eventId: event.id,
+        viewerId: widget.currentUserId,
       ),
       _DetailTab.bring => _bringTab(controller, event),
       _DetailTab.photos => _EmptyTab(
