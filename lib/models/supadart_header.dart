@@ -49,6 +49,7 @@ extension SupadartClient on SupabaseClient {
       from('event_bring_commitment');
   SupabaseQueryBuilder get event_bring => from('event_bring');
   SupabaseQueryBuilder get blocked_user => from('blocked_user');
+  SupabaseQueryBuilder get chat_read => from('chat_read');
   SupabaseQueryBuilder get message => from('message');
 }
 

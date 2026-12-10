@@ -13,4 +13,5 @@ export 'friend.dart';
 export 'event_bring_commitment.dart';
 export 'event_bring.dart';
 export 'blocked_user.dart';
+export 'chat_read.dart';
 export 'message.dart';

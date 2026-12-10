@@ -7,16 +7,21 @@ class Chat implements SupadartClass<Chat> {
   final String id;
   final String? circleId;
   final String? eventId;
-  final String? friendId;
+  final String? friendshipId;
 
-  const Chat({required this.id, this.circleId, this.eventId, this.friendId});
+  const Chat({
+    required this.id,
+    this.circleId,
+    this.eventId,
+    this.friendshipId,
+  });
 
   static String get schema_name => 'public';
   static String get table_name => 'chat';
   static String get c_id => 'id';
   static String get c_circleId => 'circle_id';
   static String get c_eventId => 'event_id';
-  static String get c_friendId => 'friend_id';
+  static String get c_friendshipId => 'friendship_id';
 
   static List<Chat> converter(List<Map<String, dynamic>> data) {
     return data.map(Chat.fromJson).toList();
@@ -30,13 +35,13 @@ class Chat implements SupadartClass<Chat> {
     String? id,
     String? circleId,
     String? eventId,
-    String? friendId,
+    String? friendshipId,
   }) {
     return {
       'id': ?id,
       'circle_id': ?circleId,
       'event_id': ?eventId,
-      'friend_id': ?friendId,
+      'friendship_id': ?friendshipId,
     };
   }
 
@@ -44,13 +49,13 @@ class Chat implements SupadartClass<Chat> {
     String? id,
     String? circleId,
     String? eventId,
-    String? friendId,
+    String? friendshipId,
   }) {
     return _generateMap(
       id: id,
       circleId: circleId,
       eventId: eventId,
-      friendId: friendId,
+      friendshipId: friendshipId,
     );
   }
 
@@ -58,13 +63,13 @@ class Chat implements SupadartClass<Chat> {
     String? id,
     String? circleId,
     String? eventId,
-    String? friendId,
+    String? friendshipId,
   }) {
     return _generateMap(
       id: id,
       circleId: circleId,
       eventId: eventId,
-      friendId: friendId,
+      friendshipId: friendshipId,
     );
   }
 
@@ -75,8 +80,8 @@ class Chat implements SupadartClass<Chat> {
           ? jsonn['circle_id'].toString()
           : null,
       eventId: jsonn['event_id'] != null ? jsonn['event_id'].toString() : null,
-      friendId: jsonn['friend_id'] != null
-          ? jsonn['friend_id'].toString()
+      friendshipId: jsonn['friendship_id'] != null
+          ? jsonn['friendship_id'].toString()
           : null,
     );
   }
@@ -86,7 +91,7 @@ class Chat implements SupadartClass<Chat> {
       id: id,
       circleId: circleId,
       eventId: eventId,
-      friendId: friendId,
+      friendshipId: friendshipId,
     );
   }
 }
