@@ -11,11 +11,11 @@ import '../../auth/presentation/auth_validators.dart';
 import '../../profile/presentation/profile_controller.dart';
 import 'widgets/onboarding_progress.dart';
 
-/// Three-step profile completion, shown once per new account.
+/// Two-step profile completion, shown once per new account.
 ///
-/// It follows `SignUpPage` in the same [OnboardingProgress] bar (steps 2 to 4)
+/// It follows `SignUpPage` in the same [OnboardingProgress] bar (steps 2 and 3)
 /// and collects what sign-up does not: the names, a unique username, the birth
-/// date, the city and the privacy preference. The answers are held in this
+/// date and the city. The answers are held in this
 /// widget and written in one go by [ProfileController.completeOnboarding], so
 /// backing out half-way leaves nothing behind — and the gate replaces this
 /// screen with the app as soon as the profile comes back marked complete.
@@ -27,7 +27,7 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const int _stepCount = 3;
+  static const int _stepCount = 2;
 
   final _pageController = PageController();
   final _identityKey = GlobalKey<FormState>();
@@ -39,7 +39,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final _cityController = TextEditingController();
 
   DateTime? _birthdate;
-  bool _privateAccount = false;
   int _step = 0;
 
   /// Failure to show under the current step: a taken username, a failed
@@ -88,38 +87,29 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     });
   }
 
-  /// Validates the current step, checks the username on the first one, then
-  /// advances.
+  /// Validates the identity step, checks the username, then advances. The
+  /// location step is the last one, so [_finish] validates it.
   Future<void> _next() async {
-    if (_step == 0) {
-      if (!(_identityKey.currentState?.validate() ?? false)) return;
-      FocusScope.of(context).unfocus();
+    if (!(_identityKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
 
-      setState(() {
-        _busy = true;
-        _error = null;
-      });
-      final profiles = context.read<ProfileController>();
-      final available = await profiles.isUsernameAvailable(
-        _usernameController.text.trim(),
-      );
-      if (!mounted) return;
-      setState(() => _busy = false);
-      if (profiles.hasError) {
-        setState(() => _error = profiles.error);
-        return;
-      }
-      if (!available) {
-        setState(() => _error = 'Ce pseudo est déjà pris.');
-        return;
-      }
-    } else if (_step == 1) {
-      if (!(_locationKey.currentState?.validate() ?? false)) return;
-      if (_birthdate == null) {
-        setState(() => _error = 'Indiquez votre date de naissance.');
-        return;
-      }
-      FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final profiles = context.read<ProfileController>();
+    final available = await profiles.isUsernameAvailable(
+      _usernameController.text.trim(),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (profiles.hasError) {
+      setState(() => _error = profiles.error);
+      return;
+    }
+    if (!available) {
+      setState(() => _error = 'Ce pseudo est déjà pris.');
+      return;
     }
 
     await _goTo(_step + 1);
@@ -139,9 +129,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     );
   }
 
+  /// Validates the location step, then writes every answer in one go.
   Future<void> _finish() async {
+    if (!(_locationKey.currentState?.validate() ?? false)) return;
     final birthdate = _birthdate;
-    if (birthdate == null) return;
+    if (birthdate == null) {
+      setState(() => _error = 'Indiquez votre date de naissance.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
 
     setState(() {
       _busy = true;
@@ -155,7 +151,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       surname: _surnameController.text.trim(),
       birthdate: birthdate,
       city: _cityController.text.trim(),
-      privateAccount: _privateAccount,
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -194,7 +189,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             child: PageView(
               controller: _pageController,
               physics: const NeverScrollableScrollPhysics(),
-              children: [_identityStep(), _locationStep(), _privacyStep()],
+              children: [_identityStep(), _locationStep()],
             ),
           ),
           _footer(auth),
@@ -279,101 +274,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _privacyStep() {
-    final colors = context.colors;
-    final textStyles = context.textStyles;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _stepIntro(
-            'Dernière étape',
-            'Vous pourrez changer tout cela plus tard depuis votre compte.',
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: colors.cardColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.borderColor),
-            ),
-            child: SwitchListTile(
-              value: _privateAccount,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _privateAccount = value),
-              activeThumbColor: colors.accentColor,
-              title: Text(
-                'Compte privé',
-                style: textStyles.subTitleStyle.copyWith(
-                  color: colors.primaryTextColor,
-                ),
-              ),
-              subtitle: Text(
-                'Seuls vos amis voient vos événements privés et vos apparitions '
-                'sur la carte.',
-                style: textStyles.bodyTextStyle.copyWith(
-                  color: colors.secondaryTextColor,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _summary(),
-        ],
-      ),
-    );
-  }
-
-  /// Recap of the answers, so the last step is not a blind tap on "Terminer".
-  Widget _summary() {
-    final colors = context.colors;
-    final textStyles = context.textStyles;
-
-    final rows = <(String, String)>[
-      ('Pseudo', '@${_usernameController.text.trim()}'),
-      (
-        'Nom',
-        '${_nameController.text.trim()} ${_surnameController.text.trim()}',
-      ),
-      ('Ville', _cityController.text.trim()),
-      ('Naissance', _formatDate(_birthdate)),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (label, value) in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 110,
-                  child: Text(
-                    label,
-                    style: textStyles.labelStyle.copyWith(
-                      color: colors.secondaryTextColor,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    value,
-                    style: textStyles.bodyTextStyle.copyWith(
-                      color: colors.primaryTextColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 

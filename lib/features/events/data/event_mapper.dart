@@ -20,7 +20,6 @@ class EventMapper {
     name: source.name,
     emojiIcon: source.emojiIcon,
     color: source.color,
-    isPublic: source.isPublic,
     latitude: source.latitude,
     longitude: source.longitude,
     description: source.description,
@@ -34,7 +33,6 @@ class EventMapper {
     name: draft.name,
     emojiIcon: draft.emojiIcon,
     color: draft.color,
-    isPublic: draft.isPublic,
     latitude: draft.latitude,
     longitude: draft.longitude,
   );
@@ -46,7 +44,6 @@ class EventMapper {
     name: patch.name,
     emojiIcon: patch.emojiIcon,
     color: patch.color,
-    isPublic: patch.isPublic,
     latitude: patch.latitude,
     longitude: patch.longitude,
     description: patch.description,

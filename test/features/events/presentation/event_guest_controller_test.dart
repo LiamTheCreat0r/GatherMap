@@ -16,7 +16,6 @@ Event _event({String id = 'evt-1', String ownerId = 'owner-1'}) => Event(
   name: 'Rooftop Party',
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: true,
   latitude: 43.6045,
   longitude: 1.4442,
 );

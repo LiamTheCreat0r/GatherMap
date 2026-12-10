@@ -10,13 +10,10 @@ import '../../events/presentation/widgets/event_detail_sheet.dart';
 import '../../invitations/presentation/event_invite_page.dart';
 import 'map_focus.dart';
 import 'widgets/map_widget.dart';
-import 'widgets/visibility_toggle.dart';
 
 /// Map tab: the orange [PageHeader] over the full-bleed [Map].
 ///
-/// The header carries a [VisibilityToggle] that switches the map between
-/// friends-only and public events, and a floating action button opens the
-/// create-event window over the map. Colours come from the [CustomColors]
+/// A floating action button opens the create-event window over the map. Colours come from the [CustomColors]
 /// theme extension, so light and dark mode are handled by the active theme
 /// with no branching here.
 ///
@@ -55,8 +52,6 @@ Future<Event?> createAndInviteEvent(BuildContext context) async {
 }
 
 class _MapPageState extends State<MapPage> {
-  MapVisibility _visibility = MapVisibility.friends;
-
   /// Event currently shown in the detail sheet, if any.
   ///
   /// Owned here rather than inside [Map] so the sheet can be stacked over the
@@ -109,14 +104,7 @@ class _MapPageState extends State<MapPage> {
           children: [
             Column(
               children: [
-                PageHeader(
-                  title: 'Carte',
-                  showLogo: true,
-                  trailing: VisibilityToggle(
-                    value: _visibility,
-                    onChanged: (value) => setState(() => _visibility = value),
-                  ),
-                ),
+                const PageHeader(title: 'Carte', showLogo: true),
                 Expanded(
                   child: Map(
                     selectedEvent: _selectedEvent,

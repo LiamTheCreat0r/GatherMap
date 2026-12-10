@@ -10,7 +10,6 @@ Profile _profile(String id, {bool onboardingCompleted = true}) => Profile(
   birthdate: DateTime(1995, 4, 12),
   city: 'Toulouse',
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: onboardingCompleted,
   createdAt: DateTime(2026, 1, 1),
 );

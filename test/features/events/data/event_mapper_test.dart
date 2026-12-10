@@ -13,7 +13,6 @@ row.Event _row({String id = 'evt-1', String color = '#FF5A1F'}) => row.Event(
   name: 'Apéro des voisins',
   emojiIcon: '🎉',
   color: color,
-  isPublic: true,
   latitude: 43.6045,
   longitude: 1.4442,
   description: 'Ramenez vos verres !',
@@ -34,7 +33,6 @@ void main() {
       expect(entity.name, 'Apéro des voisins');
       expect(entity.emojiIcon, '🎉');
       expect(entity.color, '#FF5A1F');
-      expect(entity.isPublic, isTrue);
       expect(entity.latitude, 43.6045);
       expect(entity.longitude, 1.4442);
       expect(entity.description, 'Ramenez vos verres !');
@@ -58,7 +56,6 @@ void main() {
           name: 'Apéro des voisins',
           emojiIcon: '🎉',
           color: '#FF5A1F',
-          isPublic: true,
           latitude: 43.6045,
           longitude: 1.4442,
         ),
@@ -66,7 +63,8 @@ void main() {
 
       expect(payload.keys, containsAll(['owner_id', 'scheduled_at', 'name']));
       expect(payload['owner_id'], 'owner-1');
-      expect(payload['is_public'], isTrue);
+      // Visibility is no longer a column: who sees an event comes from RLS.
+      expect(payload.containsKey('is_public'), isFalse);
       // The insert never carries an id: the database assigns it.
       expect(payload.containsKey('id'), isFalse);
     });
@@ -78,7 +76,6 @@ void main() {
 
       expect(payload['name'], 'Renamed');
       expect(payload.containsKey('scheduled_at'), isFalse);
-      expect(payload.containsKey('is_public'), isFalse);
       expect(payload.containsKey('latitude'), isFalse);
     });
 

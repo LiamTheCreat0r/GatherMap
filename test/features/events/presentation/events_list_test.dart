@@ -22,7 +22,6 @@ Event _event(String id, DateTime scheduledAt, {String location = 'Bar'}) =>
       name: id,
       emojiIcon: '',
       color: '#FF5A1F',
-      isPublic: true,
       latitude: null,
       longitude: null,
     );

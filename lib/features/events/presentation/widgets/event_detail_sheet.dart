@@ -470,10 +470,6 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         onEditDescription: isOrganizer ? () => _editDescription(event) : null,
         onEditLocation: isOrganizer ? () => _editLocation(event) : null,
         onEditSchedule: isOrganizer ? () => _editSchedule(event) : null,
-        onSetPublic: isOrganizer
-            ? (isPublic) =>
-                  _save((events) => events.update(event.id, isPublic: isPublic))
-            : null,
       ),
       _DetailTab.guests => _GuestsTab(
         controller: controller,
@@ -915,7 +911,6 @@ class _OverviewTab extends StatelessWidget {
     this.onEditDescription,
     this.onEditLocation,
     this.onEditSchedule,
-    this.onSetPublic,
   });
 
   final Event event;
@@ -928,7 +923,6 @@ class _OverviewTab extends StatelessWidget {
   final VoidCallback? onEditDescription;
   final VoidCallback? onEditLocation;
   final VoidCallback? onEditSchedule;
-  final ValueChanged<bool>? onSetPublic;
 
   @override
   Widget build(BuildContext context) {
@@ -1003,30 +997,6 @@ class _OverviewTab extends StatelessWidget {
                         Icons.edit_outlined,
                         size: 16,
                         color: colors.secondaryTextColor,
-                      ),
-              ),
-              const SizedBox(height: 10),
-              _DetailRow(
-                key: const ValueKey('event-edit-visibility'),
-                icon: event.isPublic ? Icons.public : Icons.lock_outline,
-                label: 'Visibilité',
-                value: event.isPublic ? 'Public' : 'Privé',
-                colors: colors,
-                textStyles: textStyles,
-                onTap: onSetPublic == null
-                    ? null
-                    : () => onSetPublic!(!event.isPublic),
-                trailing: onSetPublic == null
-                    ? null
-                    : SizedBox(
-                        height: 24,
-                        child: Switch(
-                          value: event.isPublic,
-                          onChanged: onSetPublic,
-                          activeThumbColor: accent,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                        ),
                       ),
               ),
               if (hasCreatedAt) ...[

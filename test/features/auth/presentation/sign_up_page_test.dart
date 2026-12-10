@@ -27,7 +27,6 @@ Profile _freshProfile() => Profile(
   birthdate: null,
   city: null,
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: false,
   createdAt: DateTime(2026, 1, 1),
 );
@@ -89,7 +88,7 @@ Future<void> _fillAndSubmit(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('a new address opens sign-up as step 1 of 4', (
+  testWidgets('a new address opens sign-up as step 1 of 3', (
     WidgetTester tester,
   ) async {
     final auth = await authController(
@@ -103,7 +102,7 @@ void main() {
     await _openSignUp(tester);
 
     expect(find.byType(SignUpPage), findsOneWidget);
-    expect(find.text('Étape 1 sur 4'), findsOneWidget);
+    expect(find.text('Étape 1 sur 3'), findsOneWidget);
     // The address is settled: shown, not asked again.
     expect(find.text('camille@example.com'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Adresse e-mail'), findsNothing);
@@ -162,7 +161,7 @@ void main() {
     expect(find.byType(EmailSignInPage), findsNothing);
     expect(find.byType(LoginPage), findsNothing);
     expect(find.byType(OnboardingFlow), findsOneWidget);
-    expect(find.text('Étape 2 sur 4'), findsOneWidget);
+    expect(find.text('Étape 2 sur 3'), findsOneWidget);
     expect(find.text('Faisons connaissance'), findsOneWidget);
     // No names in the metadata any more.
     expect((body['data'] as Map?) ?? const {}, isEmpty);

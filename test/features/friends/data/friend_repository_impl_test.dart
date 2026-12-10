@@ -23,7 +23,6 @@ Profile _profile(
   birthdate: null,
   city: city,
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: true,
   createdAt: DateTime(2026, 1, 1),
 );

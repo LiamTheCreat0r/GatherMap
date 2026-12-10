@@ -11,7 +11,6 @@ class Profile implements SupadartClass<Profile> {
   final DateTime? birthdate;
   final String? city;
   final String? profilePicture;
-  final bool privateAccount;
   final bool onboardingCompleted;
   final DateTime createdAt;
 
@@ -23,7 +22,6 @@ class Profile implements SupadartClass<Profile> {
     this.birthdate,
     this.city,
     this.profilePicture,
-    required this.privateAccount,
     required this.onboardingCompleted,
     required this.createdAt,
   });
@@ -37,7 +35,6 @@ class Profile implements SupadartClass<Profile> {
   static String get c_birthdate => 'birthdate';
   static String get c_city => 'city';
   static String get c_profilePicture => 'profile_picture';
-  static String get c_privateAccount => 'private_account';
   static String get c_onboardingCompleted => 'onboarding_completed';
   static String get c_createdAt => 'created_at';
 
@@ -57,7 +54,6 @@ class Profile implements SupadartClass<Profile> {
     DateTime? birthdate,
     String? city,
     String? profilePicture,
-    bool? privateAccount,
     bool? onboardingCompleted,
     DateTime? createdAt,
   }) {
@@ -69,7 +65,6 @@ class Profile implements SupadartClass<Profile> {
       if (birthdate != null) 'birthdate': birthdate.toIso8601String(),
       'city': ?city,
       'profile_picture': ?profilePicture,
-      'private_account': ?privateAccount,
       'onboarding_completed': ?onboardingCompleted,
       if (createdAt != null) 'created_at': createdAt.toUtc().toIso8601String(),
     };
@@ -83,7 +78,6 @@ class Profile implements SupadartClass<Profile> {
     DateTime? birthdate,
     String? city,
     String? profilePicture,
-    bool? privateAccount,
     bool? onboardingCompleted,
     DateTime? createdAt,
   }) {
@@ -95,7 +89,6 @@ class Profile implements SupadartClass<Profile> {
       birthdate: birthdate,
       city: city,
       profilePicture: profilePicture,
-      privateAccount: privateAccount,
       onboardingCompleted: onboardingCompleted,
       createdAt: createdAt,
     );
@@ -109,7 +102,6 @@ class Profile implements SupadartClass<Profile> {
     DateTime? birthdate,
     String? city,
     String? profilePicture,
-    bool? privateAccount,
     bool? onboardingCompleted,
     DateTime? createdAt,
   }) {
@@ -121,7 +113,6 @@ class Profile implements SupadartClass<Profile> {
       birthdate: birthdate,
       city: city,
       profilePicture: profilePicture,
-      privateAccount: privateAccount,
       onboardingCompleted: onboardingCompleted,
       createdAt: createdAt,
     );
@@ -140,9 +131,6 @@ class Profile implements SupadartClass<Profile> {
       profilePicture: jsonn['profile_picture'] != null
           ? jsonn['profile_picture'].toString()
           : null,
-      privateAccount: jsonn['private_account'] != null
-          ? jsonn['private_account'] as bool
-          : false,
       onboardingCompleted: jsonn['onboarding_completed'] != null
           ? jsonn['onboarding_completed'] as bool
           : false,
@@ -161,7 +149,6 @@ class Profile implements SupadartClass<Profile> {
       birthdate: birthdate,
       city: city,
       profilePicture: profilePicture,
-      privateAccount: privateAccount,
       onboardingCompleted: onboardingCompleted,
       createdAt: createdAt,
     );
