@@ -22,7 +22,17 @@ Future<AuthController> authController(
   final client = SupabaseClient(
     'http://localhost:9999',
     'sb_publishable_test',
-    httpClient: MockClient(handler),
+    // PostgREST reads the method back off `response.request` (GoTrue does
+    // not), so the request is attached to whatever [handler] answers.
+    httpClient: MockClient((request) async {
+      final response = await handler(request);
+      return http.Response.bytes(
+        response.bodyBytes,
+        response.statusCode,
+        headers: response.headers,
+        request: request,
+      );
+    }),
     authOptions: AuthClientOptions(
       // Nothing may outlive the test: no background refresh timer, and the
       // session and pkce verifiers stay in memory.
@@ -42,7 +52,7 @@ Future<AuthController> authController(
   return controller;
 }
 
-/// A JSON response shaped like GoTrue's.
+/// A JSON response, shaped like GoTrue's or PostgREST's.
 http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -51,15 +61,8 @@ http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
 
 /// GoTrue's error body: the HTTP status goes in `code`, the identifier in
 /// `error_code`.
-http.Response authErrorResponse(
-  int status,
-  String code,
-  String message,
-) => jsonResponse({
-  'code': status,
-  'error_code': code,
-  'msg': message,
-}, status);
+http.Response authErrorResponse(int status, String code, String message) =>
+    jsonResponse({'code': status, 'error_code': code, 'msg': message}, status);
 
 /// The `user` GoTrue returns on sign-up.
 ///

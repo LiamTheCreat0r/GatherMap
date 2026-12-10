@@ -19,6 +19,7 @@ class AppRoutes {
 
   // Auth routes — pushed over the gate, never inside the navigation shell.
   static const String login = '/login';
+  static const String emailSignIn = '/login/email';
   static const String signUp = '/sign-up';
   static const String forgotPassword = '/forgot-password';
 

@@ -7,6 +7,7 @@ import 'package:gathermap/core/theme/app_themes.dart';
 import 'package:gathermap/core/widgets/splash_screen.dart';
 import 'package:gathermap/features/auth/presentation/auth_controller.dart';
 import 'package:gathermap/features/auth/presentation/auth_gate.dart';
+import 'package:gathermap/features/auth/presentation/email_sign_in_page.dart';
 import 'package:gathermap/features/auth/presentation/login_page.dart';
 import 'package:gathermap/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:gathermap/features/profile/presentation/profile_controller.dart';
@@ -89,8 +90,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LoginPage), findsOneWidget);
-    expect(find.text('Se connecter'), findsOneWidget);
+    expect(find.text('Continuer avec l\'e-mail'), findsOneWidget);
     expect(find.byType(OnboardingFlow), findsNothing);
+  });
+
+  testWidgets('a session arriving closes the auth screens pushed over the '
+      'login page', (WidgetTester tester) async {
+    // An OAuth sign-in or a recovery link lands through the deep link, while
+    // the email step (or sign-up, or recovery) is still on top.
+    final auth = AuthController()..setSessionForTest(null);
+    final profiles = ProfileController()..setCurrent(_profile());
+    addTearDown(auth.dispose);
+    addTearDown(profiles.dispose);
+
+    await tester.pumpWidget(_app(auth: auth, profiles: profiles));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuer avec l\'e-mail'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmailSignInPage), findsOneWidget);
+
+    auth.setSessionForTest(_session());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EmailSignInPage), findsNothing);
+    expect(find.text('app-ready'), findsOneWidget);
   });
 
   testWidgets('signed in but the profile has not loaded: the splash', (

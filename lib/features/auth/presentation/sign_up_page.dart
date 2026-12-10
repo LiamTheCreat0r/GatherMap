@@ -8,15 +8,20 @@ import '../../../core/widgets/page_header.dart';
 import '../../onboarding/presentation/widgets/onboarding_progress.dart';
 import 'auth_controller.dart';
 import 'auth_validators.dart';
+import 'widgets/sign_in_buttons.dart';
 
 /// Account creation: step 1 of the [OnboardingProgress] flow.
 ///
-/// Only the credentials are asked here. The names, username and the rest of
-/// the profile are collected by `OnboardingFlow`, which the gate shows as soon
-/// as the new session lands — so the user is signed in straight away and the
-/// bar simply carries on to step 2.
+/// Opened by `EmailSignInPage` for an address no account uses, so only the
+/// password is asked here; « Modifier » goes back to the address. The names,
+/// username and the rest of the profile are collected by `OnboardingFlow`,
+/// which the gate shows as soon as the new session lands — so the user is
+/// signed in straight away and the bar simply carries on to step 2.
 class SignUpPage extends StatefulWidget {
-  const SignUpPage({super.key});
+  const SignUpPage({super.key, required this.email});
+
+  /// The address the account is created for, already checked to be free.
+  final String email;
 
   @override
   State<SignUpPage> createState() => _SignUpPageState();
@@ -24,13 +29,11 @@ class SignUpPage extends StatefulWidget {
 
 class _SignUpPageState extends State<SignUpPage> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmationController = TextEditingController();
 
   @override
   void dispose() {
-    _emailController.dispose();
     _passwordController.dispose();
     _confirmationController.dispose();
     super.dispose();
@@ -42,7 +45,7 @@ class _SignUpPageState extends State<SignUpPage> {
 
     final auth = context.read<AuthController>();
     final created = await auth.signUp(
-      email: _emailController.text.trim(),
+      email: widget.email,
       password: _passwordController.text,
     );
     if (!mounted || !created) return;
@@ -90,21 +93,19 @@ class _SignUpPageState extends State<SignUpPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Une adresse e-mail et un mot de passe pour commencer. '
-                        'Votre profil vient juste après.',
+                        'Pas encore de compte pour cette adresse : choisissez '
+                        'un mot de passe pour le créer. Votre profil vient '
+                        'juste après.',
                         style: textStyles.bodyTextStyle.copyWith(
                           color: colors.secondaryTextColor,
                         ),
                       ),
                       const SizedBox(height: 24),
-                      AppTextField(
-                        controller: _emailController,
-                        label: 'Adresse e-mail',
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.email],
-                        validator: validateEmail,
-                        enabled: !auth.isLoading,
+                      EmailSummary(
+                        email: widget.email,
+                        onChange: auth.isLoading
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
                       ),
                       const SizedBox(height: 16),
                       AppTextField(
@@ -151,16 +152,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     label: 'Créer mon compte',
                     isLoading: auth.isLoading,
                     onPressed: _signUp,
-                  ),
-                  const SizedBox(height: 4),
-                  TextButton(
-                    onPressed: auth.isLoading
-                        ? null
-                        : () => Navigator.of(context).maybePop(),
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.secondaryTextColor,
-                    ),
-                    child: const Text('J\'ai déjà un compte'),
                   ),
                 ],
               ),

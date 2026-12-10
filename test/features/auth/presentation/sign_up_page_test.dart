@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
 import 'package:gathermap/core/theme/app_themes.dart';
 import 'package:gathermap/features/auth/presentation/auth_controller.dart';
 import 'package:gathermap/features/auth/presentation/auth_gate.dart';
+import 'package:gathermap/features/auth/presentation/email_sign_in_page.dart';
 import 'package:gathermap/features/auth/presentation/login_page.dart';
 import 'package:gathermap/features/auth/presentation/sign_up_page.dart';
 import 'package:gathermap/features/onboarding/presentation/onboarding_flow.dart';
@@ -45,11 +47,34 @@ Widget _app({
   );
 }
 
-Future<void> _fillAndSubmit(WidgetTester tester) async {
+/// GoTrue and PostgREST for an address no account uses: the lookup finds
+/// nothing, and [onSignUp] answers the sign-up itself.
+Future<http.Response> Function(http.Request) _newAddress(
+  Future<http.Response> Function(http.Request) onSignUp,
+) {
+  return (request) async {
+    if (request.url.path == '/rest/v1/rpc/email_account_status') {
+      return jsonResponse(const <String>[]);
+    }
+    expect(request.url.path, '/auth/v1/signup');
+    return onSignUp(request);
+  };
+}
+
+/// From the login screen to sign-up: « Continuer avec l'e-mail », then the
+/// address.
+Future<void> _openSignUp(WidgetTester tester) async {
+  await tester.tap(find.text('Continuer avec l\'e-mail'));
+  await tester.pumpAndSettle();
   await tester.enterText(
     find.widgetWithText(TextFormField, 'Adresse e-mail'),
     'camille@example.com',
   );
+  await tester.tap(find.text('Continuer'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _fillAndSubmit(WidgetTester tester) async {
   await tester.enterText(
     find.widgetWithText(TextFormField, 'Mot de passe'),
     'secret123',
@@ -63,39 +88,63 @@ Future<void> _fillAndSubmit(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('the login screen opens sign-up as step 1 of 3', (
+  testWidgets('a new address opens sign-up as step 1 of 3', (
     WidgetTester tester,
   ) async {
-    final auth = AuthController()..setSessionForTest(null);
+    final auth = await authController(
+      _newAddress((_) async => jsonResponse(sessionJson())),
+    );
     final profiles = ProfileController();
-    addTearDown(auth.dispose);
     addTearDown(profiles.dispose);
 
     await tester.pumpWidget(_app(auth: auth, profiles: profiles));
     await tester.pumpAndSettle();
-
-    // A full-width button, not a link tucked under the OAuth providers.
-    final button = find.widgetWithText(OutlinedButton, 'Créer un compte');
-    expect(button, findsOneWidget);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
+    await _openSignUp(tester);
 
     expect(find.byType(SignUpPage), findsOneWidget);
     expect(find.text('Étape 1 sur 3'), findsOneWidget);
+    // The address is settled: shown, not asked again.
+    expect(find.text('camille@example.com'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Adresse e-mail'), findsNothing);
     // Credentials only: the names are asked by onboarding.
     expect(find.widgetWithText(TextFormField, 'Prénom'), findsNothing);
     expect(find.widgetWithText(TextFormField, 'Nom'), findsNothing);
+  });
+
+  testWidgets('« Modifier » goes back to the address, still typed', (
+    WidgetTester tester,
+  ) async {
+    final auth = await authController(
+      _newAddress((_) async => jsonResponse(sessionJson())),
+    );
+    final profiles = ProfileController();
+    addTearDown(profiles.dispose);
+
+    await tester.pumpWidget(_app(auth: auth, profiles: profiles));
+    await tester.pumpAndSettle();
+    await _openSignUp(tester);
+
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignUpPage), findsNothing);
+    expect(find.byType(EmailSignInPage), findsOneWidget);
+    expect(
+      find.widgetWithText(TextFormField, 'camille@example.com'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a created account is signed in and carries on to step 2', (
     WidgetTester tester,
   ) async {
     late Map<String, dynamic> body;
-    final auth = await authController((request) async {
-      expect(request.url.path, '/auth/v1/signup');
-      body = jsonDecode(request.body) as Map<String, dynamic>;
-      return jsonResponse(sessionJson());
-    });
+    final auth = await authController(
+      _newAddress((request) async {
+        body = jsonDecode(request.body) as Map<String, dynamic>;
+        return jsonResponse(sessionJson());
+      }),
+    );
     // Stands in for `ProfileController.syncSession`, which the app's proxy
     // provider runs on the new session.
     final profiles = ProfileController()..setCurrent(_freshProfile());
@@ -103,13 +152,13 @@ void main() {
 
     await tester.pumpWidget(_app(auth: auth, profiles: profiles));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Créer un compte'));
-    await tester.pumpAndSettle();
+    await _openSignUp(tester);
     await _fillAndSubmit(tester);
 
     expect(auth.isSignedIn, isTrue);
+    expect(body['email'], 'camille@example.com');
     expect(find.byType(SignUpPage), findsNothing);
+    expect(find.byType(EmailSignInPage), findsNothing);
     expect(find.byType(LoginPage), findsNothing);
     expect(find.byType(OnboardingFlow), findsOneWidget);
     expect(find.text('Étape 2 sur 3'), findsOneWidget);
@@ -118,55 +167,19 @@ void main() {
     expect((body['data'] as Map?) ?? const {}, isEmpty);
   });
 
-  testWidgets('a stale sign-in failure does not follow the user to sign-up', (
-    WidgetTester tester,
-  ) async {
-    final auth = await authController(
-      (request) async => authErrorResponse(
-        400,
-        'invalid_credentials',
-        'Invalid login credentials',
-      ),
-    );
-    final profiles = ProfileController();
-    addTearDown(profiles.dispose);
-
-    await tester.pumpWidget(_app(auth: auth, profiles: profiles));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Adresse e-mail'),
-      'camille@example.com',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Mot de passe'),
-      'wrong-password',
-    );
-    await tester.tap(find.text('Se connecter'));
-    await tester.pumpAndSettle();
-    const message = 'Adresse e-mail ou mot de passe incorrect.';
-    expect(find.text(message), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Créer un compte'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SignUpPage), findsOneWidget);
-    expect(find.text(message), findsNothing);
-  });
-
   testWidgets('a taken address stays on sign-up with the reason', (
     WidgetTester tester,
   ) async {
+    // The lookup said free, but someone took the address in between.
     final auth = await authController(
-      (request) async => jsonResponse(userJson(withIdentity: false)),
+      _newAddress((_) async => jsonResponse(userJson(withIdentity: false))),
     );
     final profiles = ProfileController();
     addTearDown(profiles.dispose);
 
     await tester.pumpWidget(_app(auth: auth, profiles: profiles));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Créer un compte'));
-    await tester.pumpAndSettle();
+    await _openSignUp(tester);
     await _fillAndSubmit(tester);
 
     expect(auth.isSignedIn, isFalse);

@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/state/base_controller.dart';
+import '../domain/email_account_status.dart';
+
+export '../domain/email_account_status.dart';
 
 /// Deep link Supabase sends the user back to after an OAuth sign-in or a
 /// password recovery email.
@@ -115,10 +118,7 @@ class AuthController extends BaseController {
 
   /// Signs in with an email and password. Returns whether it worked; the reason
   /// for a failure is in [error].
-  Future<bool> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> signIn({required String email, required String password}) async {
     final session = await runQuery<Session>(
       () => client.auth.signInWithPassword(email: email, password: password),
     );
@@ -159,10 +159,7 @@ class AuthController extends BaseController {
         // The confirmation link opens the app rather than the project's site
         // URL, so confirming lands the user straight in onboarding.
         emailRedirectTo: authRedirectUrl,
-        data: {
-          'name': ?name,
-          'surname': ?surname,
-        },
+        data: {'name': ?name, 'surname': ?surname},
       );
       if (isAlreadyRegisteredSignUp(response)) {
         // Raised as a failure so the form shows it: the "check your inbox"
@@ -200,15 +197,31 @@ class AuthController extends BaseController {
     return sent ?? false;
   }
 
+  /// Finds out what the email step should do with [email]: ask for the
+  /// password, start the account creation, or point to the provider the
+  /// account was made with.
+  ///
+  /// Asks the `email_account_status` database function, since GoTrue never
+  /// says whether an address is registered. Returns `null` when the lookup
+  /// failed; the reason is in [error].
+  Future<EmailAccountStatus?> lookupEmail(String email) {
+    return runQuery<EmailAccountStatus>(() async {
+      final providers = await client.rpc(
+        'email_account_status',
+        params: {'target_email': email.trim()},
+      );
+      return EmailAccountStatus.fromProviders(
+        (providers as List<dynamic>? ?? const []).cast<String>(),
+      );
+    });
+  }
+
   /// Opens the provider's page in the system browser; the session arrives later
   /// through the deep link and shows up on [session]. Returns whether the
   /// browser was launched, not whether the sign-in succeeded.
   Future<bool> signInWithOAuth(OAuthProvider provider) async {
     final launched = await runQuery<bool>(
-      () => client.auth.signInWithOAuth(
-        provider,
-        redirectTo: authRedirectUrl,
-      ),
+      () => client.auth.signInWithOAuth(provider, redirectTo: authRedirectUrl),
     );
     return launched ?? false;
   }
@@ -327,22 +340,32 @@ String authErrorMessage(String? described) {
 
   const known = <String, String>{
     'invalid_credentials': 'Adresse e-mail ou mot de passe incorrect.',
-    'email_not_confirmed': 'Confirmez votre adresse e-mail avant de vous '
+    'email_not_confirmed':
+        'Confirmez votre adresse e-mail avant de vous '
         'connecter.',
     'user_already_exists': 'Un compte existe déjà avec cette adresse e-mail.',
     'email_exists': 'Un compte existe déjà avec cette adresse e-mail.',
     'weak_password': 'Mot de passe trop faible : 6 caractères minimum.',
-    'over_email_send_rate_limit': 'Trop d\'e-mails envoyés. Réessayez dans '
+    'over_email_send_rate_limit':
+        'Trop d\'e-mails envoyés. Réessayez dans '
         'quelques minutes.',
-    'over_request_rate_limit': 'Trop de tentatives. Réessayez dans quelques '
+    'over_request_rate_limit':
+        'Trop de tentatives. Réessayez dans quelques '
         'minutes.',
     'signup_disabled': 'Les inscriptions sont fermées pour le moment.',
     'email_address_invalid': 'Cette adresse e-mail n\'est pas valide.',
-    'email_address_not_authorized': 'L\'envoi d\'e-mails est limité aux '
+    'email_address_not_authorized':
+        'L\'envoi d\'e-mails est limité aux '
         'adresses autorisées par le projet.',
-    'otp_expired': 'Ce lien a expiré ou a déjà été utilisé. Demandez un '
+    'otp_expired':
+        'Ce lien a expiré ou a déjà été utilisé. Demandez un '
         'nouvel e-mail.',
     'same_password': 'Choisissez un mot de passe différent de l\'ancien.',
+    // PostgREST: `email_account_status` is missing, i.e. its migration has not
+    // been pushed to this project yet.
+    'PGRST202':
+        'Impossible de vérifier cette adresse pour le moment. '
+        'Réessayez plus tard.',
   };
 
   // GoTrue's wording, for the failures whose identifier is lost on the way —
@@ -350,23 +373,32 @@ String authErrorMessage(String? described) {
   // delay still matches.
   const byMessage = <String, String>{
     'invalid login credentials': 'Adresse e-mail ou mot de passe incorrect.',
-    'email not confirmed': 'Confirmez votre adresse e-mail avant de vous '
+    'email not confirmed':
+        'Confirmez votre adresse e-mail avant de vous '
         'connecter.',
-    'user already registered': 'Un compte existe déjà avec cette adresse '
+    'user already registered':
+        'Un compte existe déjà avec cette adresse '
         'e-mail.',
-    'password should be at least': 'Mot de passe trop faible : 6 caractères '
+    'password should be at least':
+        'Mot de passe trop faible : 6 caractères '
         'minimum.',
-    'email rate limit exceeded': 'Trop d\'e-mails envoyés. Réessayez dans '
+    'email rate limit exceeded':
+        'Trop d\'e-mails envoyés. Réessayez dans '
         'quelques minutes.',
-    'you can only request this after': 'Trop d\'e-mails envoyés. Réessayez '
+    'you can only request this after':
+        'Trop d\'e-mails envoyés. Réessayez '
         'dans quelques minutes.',
-    'request rate limit reached': 'Trop de tentatives. Réessayez dans '
+    'request rate limit reached':
+        'Trop de tentatives. Réessayez dans '
         'quelques minutes.',
-    'is not authorized': 'L\'envoi d\'e-mails est limité aux adresses '
+    'is not authorized':
+        'L\'envoi d\'e-mails est limité aux adresses '
         'autorisées par le projet.',
-    'invalid or has expired': 'Ce lien a expiré ou a déjà été utilisé. '
+    'invalid or has expired':
+        'Ce lien a expiré ou a déjà été utilisé. '
         'Demandez un nouvel e-mail.',
-    'token has expired or is invalid': 'Ce lien a expiré ou a déjà été '
+    'token has expired or is invalid':
+        'Ce lien a expiré ou a déjà été '
         'utilisé. Demandez un nouvel e-mail.',
   };
 

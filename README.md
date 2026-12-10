@@ -44,8 +44,18 @@ flutter run --dart-define-from-file=.env
 
 ## Authentication
 
-Sign-in is Supabase Auth: email + password, Google and Apple. Credentials live
-in `auth.users`; the app only ever touches `public.profiles`.
+Sign-in is Supabase Auth: Google and Apple first, then email + password.
+Credentials live in `auth.users`; the app only ever touches `public.profiles`.
+
+The email path asks for the address first, then calls the
+`email_account_status` database function
+(`supabase/migrations/20261210120000_email_account_status.sql`) to pick the next
+step: the password for an existing account, the account creation for a new
+address, or the provider button for a Google/Apple-only account. **Push that
+migration** (`supabase db push`) before trying it: without the function the
+email step reports « Impossible de vérifier cette adresse ». It lets anyone with
+the publishable key check whether an address is registered — the usual
+trade-off of an identifier-first login.
 
 ### One-time dashboard setup
 

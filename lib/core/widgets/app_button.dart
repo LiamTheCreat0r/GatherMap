@@ -56,7 +56,10 @@ class AppPrimaryButton extends StatelessWidget {
 ///
 /// [accent] draws the label and border in the brand colour, for a second
 /// choice that should stand out as much as the primary one without competing
-/// with its fill — « Créer un compte » under « Se connecter ».
+/// with its fill.
+///
+/// [leading] is drawn before the label, about 20 dp wide — the provider logos
+/// of the login screen.
 class AppSecondaryButton extends StatelessWidget {
   const AppSecondaryButton({
     super.key,
@@ -64,12 +67,14 @@ class AppSecondaryButton extends StatelessWidget {
     this.onPressed,
     this.isLoading = false,
     this.accent = false,
+    this.leading,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
   final bool accent;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -102,8 +107,21 @@ class AppSecondaryButton extends StatelessWidget {
                   color: colors.accentColor,
                 ),
               )
-            : Text(label),
+            : _label(),
       ),
+    );
+  }
+
+  Widget _label() {
+    final icon = leading;
+    if (icon == null) return Text(label);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        icon,
+        const SizedBox(width: 12),
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+      ],
     );
   }
 }
