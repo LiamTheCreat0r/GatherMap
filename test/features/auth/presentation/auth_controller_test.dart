@@ -165,8 +165,11 @@ void main() {
   group('signIn', () {
     test('an unconfirmed address is offered the link again', () async {
       final controller = await authController(
-        (request) async =>
-            authErrorResponse(400, 'email_not_confirmed', 'Email not confirmed'),
+        (request) async => authErrorResponse(
+          400,
+          'email_not_confirmed',
+          'Email not confirmed',
+        ),
       );
 
       final signedIn = await controller.signIn(
@@ -271,6 +274,67 @@ void main() {
 
       expect(await controller.resendConfirmationEmail(), isFalse);
       expect(authErrorMessage(controller.error), contains('Trop d\'e-mails'));
+    });
+  });
+
+  group('lookupEmail', () {
+    test('asks email_account_status for the trimmed address', () async {
+      late http.Request sent;
+      final controller = await authController((request) async {
+        sent = request;
+        return jsonResponse(const <String>[]);
+      });
+
+      await controller.lookupEmail('  camille@example.com ');
+
+      expect(sent.method, 'POST');
+      expect(sent.url.path, '/rest/v1/rpc/email_account_status');
+      expect(jsonDecode(sent.body), {'target_email': 'camille@example.com'});
+    });
+
+    test('maps the providers of the account to the step to show', () async {
+      Future<EmailAccountStatus?> lookup(List<String> providers) async {
+        final controller = await authController(
+          (_) async => jsonResponse(providers),
+        );
+        return controller.lookupEmail('camille@example.com');
+      }
+
+      expect(await lookup(const []), EmailAccountStatus.none);
+      expect(await lookup(const ['email']), EmailAccountStatus.password);
+      expect(
+        await lookup(const ['email', 'google']),
+        EmailAccountStatus.password,
+      );
+      expect(await lookup(const ['google']), EmailAccountStatus.google);
+      expect(await lookup(const ['apple']), EmailAccountStatus.apple);
+      expect(
+        await lookup(const ['apple', 'google']),
+        EmailAccountStatus.google,
+      );
+      // An unknown provider alone still gets a way in: the password step's
+      // « Mot de passe oublié ? ».
+      expect(await lookup(const ['github']), EmailAccountStatus.password);
+    });
+
+    test('a missing function is reported in French', () async {
+      final controller = await authController(
+        (_) async => jsonResponse({
+          'code': 'PGRST202',
+          'message':
+              'Could not find the function '
+              'public.email_account_status(target_email) in the schema cache',
+          'details': null,
+          'hint': null,
+        }, 404),
+      );
+
+      expect(await controller.lookupEmail('camille@example.com'), isNull);
+      expect(controller.status, ControllerStatus.error);
+      expect(
+        authErrorMessage(controller.error),
+        contains('Impossible de vérifier cette adresse'),
+      );
     });
   });
 

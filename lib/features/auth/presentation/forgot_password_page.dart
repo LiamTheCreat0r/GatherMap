@@ -10,7 +10,10 @@ import 'auth_validators.dart';
 
 /// Password recovery: emails a link that deep-links back into the app.
 class ForgotPasswordPage extends StatefulWidget {
-  const ForgotPasswordPage({super.key});
+  const ForgotPasswordPage({super.key, this.initialEmail = ''});
+
+  /// Prefills the address — the one the email step already settled on.
+  final String initialEmail;
 
   @override
   State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
@@ -18,7 +21,9 @@ class ForgotPasswordPage extends StatefulWidget {
 
 class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  late final _emailController = TextEditingController(
+    text: widget.initialEmail,
+  );
 
   /// True once the request has been accepted; the form is replaced by the
   /// confirmation notice, since a second send is not obviously useful.
@@ -35,7 +40,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     FocusScope.of(context).unfocus();
 
     final auth = context.read<AuthController>();
-    final sent = await auth.sendPasswordResetEmail(_emailController.text.trim());
+    final sent = await auth.sendPasswordResetEmail(
+      _emailController.text.trim(),
+    );
     if (!mounted || !sent) return;
     setState(() => _sent = true);
   }
@@ -121,7 +128,11 @@ class _SentNotice extends StatelessWidget {
 
     return Column(
       children: [
-        Icon(Icons.mark_email_read_outlined, size: 56, color: colors.accentColor),
+        Icon(
+          Icons.mark_email_read_outlined,
+          size: 56,
+          color: colors.accentColor,
+        ),
         const SizedBox(height: 20),
         Text(
           'E-mail envoyé',

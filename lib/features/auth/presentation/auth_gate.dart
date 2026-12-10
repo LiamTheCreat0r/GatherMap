@@ -36,6 +36,8 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
+  bool _wasSignedIn = false;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +57,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
+    _closeAuthScreensOnSignIn(auth.isSignedIn);
 
     if (!auth.isInitialized) return const SplashScreen();
     if (!auth.isSignedIn) return const LoginPage();
@@ -71,6 +74,24 @@ class _AuthGateState extends State<AuthGate> {
     if (!profile.isOnboardingComplete) return const OnboardingFlow();
 
     return widget.child ?? const NavBarShell();
+  }
+
+  /// Pops the auth screens pushed over [LoginPage] (the email step, sign-up,
+  /// password recovery) once a session arrives, so what the gate now shows is
+  /// on top.
+  ///
+  /// Needed because a session does not always come from the screen on top: an
+  /// OAuth sign-in or a recovery link lands through the deep link, long after
+  /// the page that started it stopped waiting. Deferred to after the frame
+  /// since popping is not allowed during a build.
+  void _closeAuthScreensOnSignIn(bool signedIn) {
+    if (signedIn && !_wasSignedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      });
+    }
+    _wasSignedIn = signedIn;
   }
 }
 
@@ -113,7 +134,8 @@ class _ProfileLoadFailed extends StatelessWidget {
               AppPrimaryButton(
                 label: 'Réessayer',
                 isLoading: context.watch<ProfileController>().isLoading,
-                onPressed: () => context.read<ProfileController>().loadCurrent(),
+                onPressed: () =>
+                    context.read<ProfileController>().loadCurrent(),
               ),
               const SizedBox(height: 12),
               AppSecondaryButton(
