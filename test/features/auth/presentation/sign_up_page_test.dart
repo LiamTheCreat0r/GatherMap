@@ -25,7 +25,6 @@ Profile _freshProfile() => Profile(
   birthdate: null,
   city: null,
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: false,
   createdAt: DateTime(2026, 1, 1),
 );
@@ -64,7 +63,7 @@ Future<void> _fillAndSubmit(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('the login screen opens sign-up as step 1 of 4', (
+  testWidgets('the login screen opens sign-up as step 1 of 3', (
     WidgetTester tester,
   ) async {
     final auth = AuthController()..setSessionForTest(null);
@@ -82,7 +81,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SignUpPage), findsOneWidget);
-    expect(find.text('Étape 1 sur 4'), findsOneWidget);
+    expect(find.text('Étape 1 sur 3'), findsOneWidget);
     // Credentials only: the names are asked by onboarding.
     expect(find.widgetWithText(TextFormField, 'Prénom'), findsNothing);
     expect(find.widgetWithText(TextFormField, 'Nom'), findsNothing);
@@ -113,7 +112,7 @@ void main() {
     expect(find.byType(SignUpPage), findsNothing);
     expect(find.byType(LoginPage), findsNothing);
     expect(find.byType(OnboardingFlow), findsOneWidget);
-    expect(find.text('Étape 2 sur 4'), findsOneWidget);
+    expect(find.text('Étape 2 sur 3'), findsOneWidget);
     expect(find.text('Faisons connaissance'), findsOneWidget);
     // No names in the metadata any more.
     expect((body['data'] as Map?) ?? const {}, isEmpty);

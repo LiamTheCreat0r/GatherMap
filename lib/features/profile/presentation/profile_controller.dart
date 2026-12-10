@@ -146,7 +146,6 @@ class ProfileController extends BaseController {
     required String surname,
     required DateTime birthdate,
     required String city,
-    bool privateAccount = false,
   }) => runQuery<Profile?>(() async {
     final id = client.auth.currentUser?.id;
     if (id == null) return null;
@@ -157,7 +156,6 @@ class ProfileController extends BaseController {
       surname: surname,
       birthdate: birthdate,
       city: city,
-      privateAccount: privateAccount,
       onboardingCompleted: true,
     );
 
@@ -185,7 +183,6 @@ class ProfileController extends BaseController {
     DateTime? birthdate,
     String? city,
     String? profilePicture,
-    bool? privateAccount,
     bool? onboardingCompleted,
   }) => runQuery<Profile?>(() async {
     final rows = await client.profiles
@@ -197,7 +194,6 @@ class ProfileController extends BaseController {
             birthdate: birthdate,
             city: city,
             profilePicture: profilePicture,
-            privateAccount: privateAccount,
             onboardingCompleted: onboardingCompleted,
           ),
         )

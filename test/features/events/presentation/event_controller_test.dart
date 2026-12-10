@@ -15,7 +15,6 @@ Event _event(String id, DateTime scheduledAt) => Event(
   name: id,
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: true,
   latitude: null,
   longitude: null,
 );
@@ -62,7 +61,6 @@ class _FakeEventRepository implements EventRepository {
       name: draft.name,
       emojiIcon: draft.emojiIcon,
       color: draft.color ?? '#FF5A1F',
-      isPublic: draft.isPublic,
       latitude: draft.latitude,
       longitude: draft.longitude,
     );
@@ -83,7 +81,6 @@ class _FakeEventRepository implements EventRepository {
       name: patch.name ?? existing.name,
       emojiIcon: patch.emojiIcon ?? existing.emojiIcon,
       color: patch.color ?? existing.color,
-      isPublic: patch.isPublic ?? existing.isPublic,
       latitude: existing.latitude,
       longitude: existing.longitude,
     );
@@ -171,7 +168,6 @@ void main() {
         location: 'Somewhere',
         name: 'New event',
         emojiIcon: '🎉',
-        isPublic: true,
       );
 
       expect(created, isNotNull);

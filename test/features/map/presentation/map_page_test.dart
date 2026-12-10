@@ -72,7 +72,6 @@ class _CreatingEvents extends _NoEvents {
     name: draft.name,
     emojiIcon: draft.emojiIcon,
     color: draft.color ?? '#FF5A1F',
-    isPublic: draft.isPublic,
     latitude: draft.latitude,
     longitude: draft.longitude,
   );
@@ -101,7 +100,6 @@ final _created = Event(
   name: 'Apéro',
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: false,
   latitude: 43.6045,
   longitude: 1.4442,
 );

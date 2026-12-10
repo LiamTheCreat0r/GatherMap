@@ -194,7 +194,7 @@ class _MapState extends State<Map> {
   /// Every event drawn on the map: the upcoming ones plus the selected event,
   /// whatever its date. The selection is always pinned — a past event opened
   /// from the Events tab included — so keep it that way if pins ever get
-  /// filtered (e.g. by the Amis/Public toggle).
+  /// filtered.
   List<Event> get _pinned {
     final selected = widget.selectedEvent;
     if (_extraPinId(selected) == null) return _events;

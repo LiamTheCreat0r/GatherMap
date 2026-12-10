@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_themes.dart';
 
 /// Number of steps between "create an account" and the app: the account itself
-/// (`SignUpPage`), then the three profile steps of `OnboardingFlow`.
-const int onboardingStepCount = 4;
+/// (`SignUpPage`), then the two profile steps of `OnboardingFlow`.
+const int onboardingStepCount = 3;
 
 /// Step counter and dotted progress track shared by sign-up and onboarding, so
 /// the two screens read as one flow.

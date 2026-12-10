@@ -35,7 +35,6 @@ Profile _profile({bool onboardingCompleted = true}) => Profile(
   birthdate: DateTime(1995, 4, 12),
   city: 'Toulouse',
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: onboardingCompleted,
   createdAt: DateTime(2026, 1, 1),
 );
@@ -124,7 +123,7 @@ void main() {
     expect(find.byType(OnboardingFlow), findsOneWidget);
     expect(find.text('Faisons connaissance'), findsOneWidget);
     // Sign-up was step 1 of the same bar.
-    expect(find.text('Étape 2 sur 4'), findsOneWidget);
+    expect(find.text('Étape 2 sur 3'), findsOneWidget);
     expect(find.text('app-ready'), findsNothing);
   });
 

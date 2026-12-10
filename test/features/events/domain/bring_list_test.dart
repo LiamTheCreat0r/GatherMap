@@ -15,7 +15,6 @@ Event _event({String ownerId = 'owner'}) => Event(
   name: 'Réveillon',
   emojiIcon: '🎄',
   color: '#FF5A1F',
-  isPublic: true,
   latitude: null,
   longitude: null,
 );

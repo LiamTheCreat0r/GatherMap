@@ -15,7 +15,6 @@ Profile _profile(String id, {String name = '', String? username}) => Profile(
   username: username,
   name: name,
   surname: '',
-  privateAccount: false,
   onboardingCompleted: true,
   createdAt: _at,
 );

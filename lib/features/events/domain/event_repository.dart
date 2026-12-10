@@ -24,7 +24,6 @@ class NewEvent {
     required this.name,
     required this.emojiIcon,
     this.color,
-    required this.isPublic,
     this.latitude,
     this.longitude,
   });
@@ -35,7 +34,6 @@ class NewEvent {
   final String name;
   final String emojiIcon;
   final String? color;
-  final bool isPublic;
   final double? latitude;
   final double? longitude;
 }
@@ -49,7 +47,6 @@ class EventPatch {
     this.name,
     this.emojiIcon,
     this.color,
-    this.isPublic,
     this.latitude,
     this.longitude,
     this.description,
@@ -60,7 +57,6 @@ class EventPatch {
   final String? name;
   final String? emojiIcon;
   final String? color;
-  final bool? isPublic;
 
   /// The pinned position, set together with a geocoded [location].
   final double? latitude;

@@ -12,7 +12,6 @@ void main() {
         location: 'Café de la Gare',
         name: 'Apéro des voisins',
         emojiIcon: '🥂',
-        isPublic: true,
       );
 
       expect(payload, {
@@ -21,7 +20,6 @@ void main() {
         'location': 'Café de la Gare',
         'name': 'Apéro des voisins',
         'emoji_icon': '🥂',
-        'is_public': true,
       });
       expect(payload.containsKey('id'), isFalse);
       expect(payload.containsKey('created_at'), isFalse);
@@ -41,7 +39,6 @@ void main() {
         location: 'Café de la Gare',
         name: 'Apéro des voisins',
         emojiIcon: '🥂',
-        isPublic: true,
         latitude: 43.6045,
         longitude: 1.4442,
       );
@@ -52,10 +49,10 @@ void main() {
       expect(double.parse(payload['longitude'].toString()), 1.4442);
     });
 
-    test('update omits untouched fields but keeps explicit false', () {
-      final payload = Event.update(name: 'Renamed', isPublic: false);
+    test('update omits untouched fields', () {
+      final payload = Event.update(name: 'Renamed');
 
-      expect(payload, {'name': 'Renamed', 'is_public': false});
+      expect(payload, {'name': 'Renamed'});
       expect(payload.containsKey('location'), isFalse);
       expect(payload.containsKey('scheduled_at'), isFalse);
     });
@@ -70,12 +67,10 @@ void main() {
         'name': 'Randonnée',
         'emoji_icon': '🌄',
         'color': '#0A84FF',
-        'is_public': false,
       });
 
       expect(event.id, 'e-1');
       expect(event.scheduledAt, DateTime.parse('2026-10-17T16:30:00+00:00'));
-      expect(event.isPublic, isFalse);
       expect(Event.converter([event.toJson()]), hasLength(1));
     });
 
@@ -87,7 +82,6 @@ void main() {
         'location': 'Parc de Sceaux',
         'name': 'Randonnée',
         'emoji_icon': '🌄',
-        'is_public': false,
         // PostgREST returns doubles, which may decode as whole numbers.
         'latitude': 48.7761,
         'longitude': 2.2963,
@@ -103,7 +97,6 @@ void main() {
         'location': 'Some typed address',
         'name': 'Randonnée',
         'emoji_icon': '🌄',
-        'is_public': false,
         'latitude': null,
         'longitude': null,
       });

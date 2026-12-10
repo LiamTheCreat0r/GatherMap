@@ -24,7 +24,6 @@ Event _event() => Event(
   name: 'Réveillon',
   emojiIcon: '🎄',
   color: '#FF5A1F',
-  isPublic: true,
   latitude: null,
   longitude: null,
 );

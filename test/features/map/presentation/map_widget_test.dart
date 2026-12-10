@@ -75,7 +75,6 @@ Event _event(String id, {String? name}) => Event(
   name: name ?? 'Event $id',
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: true,
   latitude: 43.6,
   longitude: 1.44,
 );

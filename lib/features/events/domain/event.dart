@@ -13,7 +13,6 @@ class Event {
     required this.name,
     required this.emojiIcon,
     required this.color,
-    required this.isPublic,
     required this.latitude,
     required this.longitude,
     this.description = '',
@@ -42,9 +41,6 @@ class Event {
 
   /// Hex colour, e.g. `#FF5A1F`.
   final String color;
-
-  /// Whether the event is visible beyond the organiser's circles.
-  final bool isPublic;
 
   /// Latitude of the pinned position, or `null` for a free-typed location.
   final double? latitude;

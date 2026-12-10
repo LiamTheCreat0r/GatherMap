@@ -12,7 +12,6 @@ void main() {
         surname: 'Durand',
         birthdate: birthdate,
         city: 'Toulouse',
-        privateAccount: true,
         onboardingCompleted: true,
       );
 
@@ -22,7 +21,6 @@ void main() {
         'surname': 'Durand',
         'birthdate': birthdate.toIso8601String(),
         'city': 'Toulouse',
-        'private_account': true,
         'onboarding_completed': true,
       });
 
@@ -60,7 +58,6 @@ void main() {
         'birthdate': '1995-04-12',
         'city': 'Toulouse',
         'profile_picture': 'avatars/p-1.png',
-        'private_account': true,
         'onboarding_completed': true,
         'created_at': '2026-10-19T09:00:00.000Z',
       });
@@ -70,7 +67,6 @@ void main() {
       expect(profile.birthdate, DateTime(1995, 4, 12));
       expect(profile.city, 'Toulouse');
       expect(profile.profilePicture, 'avatars/p-1.png');
-      expect(profile.privateAccount, isTrue);
       expect(profile.onboardingCompleted, isTrue);
       expect(profile.createdAt, isNotNull);
     });
@@ -91,7 +87,6 @@ void main() {
       expect(profile.name, 'Alex');
       expect(profile.birthdate, isNull);
       expect(profile.city, isNull);
-      expect(profile.privateAccount, isFalse);
       expect(profile.onboardingCompleted, isFalse);
     });
   });
