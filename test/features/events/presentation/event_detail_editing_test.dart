@@ -14,7 +14,6 @@ import 'package:gathermap/features/events/presentation/widgets/event_detail_shee
 
 Event _event({
   String location = 'Rooftop, Place du Capitole',
-  bool isPublic = true,
   DateTime? scheduledAt,
   double? latitude = 43.6045,
   double? longitude = 1.4442,
@@ -28,7 +27,6 @@ Event _event({
   name: 'Rooftop Party',
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: isPublic,
   latitude: latitude,
   longitude: longitude,
   description: description,
@@ -51,7 +49,6 @@ class _EditableEvents implements EventRepository {
     final old = stored;
     stored = _event(
       location: patch.location ?? old.location,
-      isPublic: patch.isPublic ?? old.isPublic,
       scheduledAt: patch.scheduledAt ?? old.scheduledAt,
       latitude: patch.latitude ?? old.latitude,
       longitude: patch.longitude ?? old.longitude,
@@ -181,15 +178,11 @@ void main() {
     expect(find.byKey(const ValueKey('event-description-field')), findsNothing);
   });
 
-  testWidgets('the organiser switches the visibility', (tester) async {
+  testWidgets('there is no visibility setting to edit', (tester) async {
     await pumpSheet(tester);
-    expect(find.text('Public'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('event-edit-visibility')));
-    await tester.pumpAndSettle();
-
-    expect(repository.patches.single.isPublic, isFalse);
-    expect(find.text('Privé'), findsOneWidget);
+    expect(find.text('Visibilité'), findsNothing);
+    expect(find.byKey(const ValueKey('event-edit-visibility')), findsNothing);
   });
 
   testWidgets('the organiser moves the event to a geocoded place', (
@@ -253,10 +246,16 @@ void main() {
   testWidgets('a failed edit is explained', (tester) async {
     await pumpSheet(tester, failure: StateError('offline'));
 
-    await tester.tap(find.byKey(const ValueKey('event-edit-visibility')));
+    await tester.tap(find.byKey(const ValueKey('event-edit-description')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('event-description-field')),
+      'Ramenez vos verres !',
+    );
+    await tester.tap(find.byKey(const ValueKey('event-description-save')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('offline'), findsOneWidget);
-    expect(find.text('Public'), findsOneWidget);
+    expect(find.text('Ajoutez une description pour vos invités.'), findsOne);
   });
 }

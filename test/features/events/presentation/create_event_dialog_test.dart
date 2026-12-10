@@ -39,7 +39,6 @@ class _RecordingEventRepository implements EventRepository {
       name: draft.name,
       emojiIcon: draft.emojiIcon,
       color: draft.color ?? '#FF5A1F',
-      isPublic: draft.isPublic,
       latitude: draft.latitude,
       longitude: draft.longitude,
     );

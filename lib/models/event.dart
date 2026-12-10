@@ -12,7 +12,6 @@ class Event implements SupadartClass<Event> {
   final String name;
   final String emojiIcon;
   final String color;
-  final bool isPublic;
   final double? latitude;
   final double? longitude;
   final String description;
@@ -26,7 +25,6 @@ class Event implements SupadartClass<Event> {
     required this.name,
     required this.emojiIcon,
     required this.color,
-    required this.isPublic,
     this.latitude,
     this.longitude,
     required this.description,
@@ -42,7 +40,6 @@ class Event implements SupadartClass<Event> {
   static String get c_name => 'name';
   static String get c_emojiIcon => 'emoji_icon';
   static String get c_color => 'color';
-  static String get c_isPublic => 'is_public';
   static String get c_latitude => 'latitude';
   static String get c_longitude => 'longitude';
   static String get c_description => 'description';
@@ -64,7 +61,6 @@ class Event implements SupadartClass<Event> {
     String? name,
     String? emojiIcon,
     String? color,
-    bool? isPublic,
     double? latitude,
     double? longitude,
     String? description,
@@ -79,7 +75,6 @@ class Event implements SupadartClass<Event> {
       'name': ?name,
       'emoji_icon': ?emojiIcon,
       'color': ?color,
-      'is_public': ?isPublic,
       if (latitude != null) 'latitude': latitude.toString(),
       if (longitude != null) 'longitude': longitude.toString(),
       'description': ?description,
@@ -95,7 +90,6 @@ class Event implements SupadartClass<Event> {
     required String name,
     required String emojiIcon,
     String? color,
-    required bool isPublic,
     double? latitude,
     double? longitude,
     String? description,
@@ -109,7 +103,6 @@ class Event implements SupadartClass<Event> {
       name: name,
       emojiIcon: emojiIcon,
       color: color,
-      isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
       description: description,
@@ -125,7 +118,6 @@ class Event implements SupadartClass<Event> {
     String? name,
     String? emojiIcon,
     String? color,
-    bool? isPublic,
     double? latitude,
     double? longitude,
     String? description,
@@ -139,7 +131,6 @@ class Event implements SupadartClass<Event> {
       name: name,
       emojiIcon: emojiIcon,
       color: color,
-      isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
       description: description,
@@ -162,7 +153,6 @@ class Event implements SupadartClass<Event> {
           ? jsonn['emoji_icon'].toString()
           : '',
       color: jsonn['color'] != null ? jsonn['color'].toString() : '',
-      isPublic: jsonn['is_public'] != null ? jsonn['is_public'] as bool : false,
       latitude: jsonn['latitude'] != null
           ? double.parse(jsonn['latitude'].toString())
           : null,
@@ -185,7 +175,6 @@ class Event implements SupadartClass<Event> {
       name: name,
       emojiIcon: emojiIcon,
       color: color,
-      isPublic: isPublic,
       latitude: latitude,
       longitude: longitude,
       description: description,

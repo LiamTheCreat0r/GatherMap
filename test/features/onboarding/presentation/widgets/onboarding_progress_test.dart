@@ -25,19 +25,18 @@ void main() {
   testWidgets('one dot per step, lit up to the current one', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(_host(3));
+    await tester.pumpWidget(_host(2));
     await tester.pumpAndSettle();
 
     final accent = AppThemes.lightTheme.extension<CustomColors>()!.accentColor;
 
-    expect(find.text('Étape 3 sur 4'), findsOneWidget);
+    expect(find.text('Étape 2 sur 3'), findsOneWidget);
     for (var step = 1; step <= onboardingStepCount; step++) {
       expect(find.byKey(OnboardingProgress.dotKey(step)), findsOneWidget);
     }
     expect(_dotFill(tester, 1), accent);
     expect(_dotFill(tester, 2), accent);
-    expect(_dotFill(tester, 3), accent);
-    expect(_dotFill(tester, 4), isNot(accent));
+    expect(_dotFill(tester, 3), isNot(accent));
   });
 
   testWidgets('the next dot lights up only once the line reaches it', (

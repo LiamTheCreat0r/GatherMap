@@ -12,7 +12,6 @@ import 'package:gathermap/features/events/presentation/widgets/event_detail_shee
 Event _event({
   String id = 'evt-1',
   DateTime? scheduledAt,
-  bool isPublic = true,
 }) => Event(
   id: id,
   ownerId: 'owner-1',
@@ -23,7 +22,6 @@ Event _event({
   name: 'Rooftop Party',
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: isPublic,
   latitude: 43.6045,
   longitude: 1.4442,
 );

@@ -16,7 +16,6 @@ row.Profile _profile({
   birthdate: DateTime.utc(2000),
   city: 'Toulouse',
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: true,
   createdAt: DateTime.utc(2026),
 );

@@ -19,7 +19,6 @@ final _event = Event(
   name: 'Apéro',
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: false,
   latitude: 43.6,
   longitude: 1.44,
 );

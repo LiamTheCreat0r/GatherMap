@@ -70,9 +70,6 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   /// Chosen date and time; null until the organiser picks one.
   DateTime? _scheduledAt;
 
-  /// New events are private unless the organiser opts into a public one.
-  bool _isPublic = false;
-
   /// True while the insert is in flight; disables the footer buttons.
   bool _isSubmitting = false;
 
@@ -182,7 +179,6 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
       location: location,
       name: name,
       emojiIcon: _emoji,
-      isPublic: _isPublic,
       latitude: _latitude,
       longitude: _longitude,
     );
@@ -348,13 +344,6 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                       const SizedBox(height: 4),
                       _FieldError(message: _locationError!),
                     ],
-                    const SizedBox(height: 12),
-                    _PublicToggle(
-                      value: _isPublic,
-                      colors: colors,
-                      textStyles: textStyles,
-                      onChanged: (value) => setState(() => _isPublic = value),
-                    ),
                   ],
                 ),
               ),
@@ -677,48 +666,6 @@ class _PickerField extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Public/private switch mapped to the model's `isPublic` flag.
-class _PublicToggle extends StatelessWidget {
-  const _PublicToggle({
-    required this.value,
-    required this.colors,
-    required this.textStyles,
-    required this.onChanged,
-  });
-
-  final bool value;
-  final CustomColors colors;
-  final CustomTextStyles textStyles;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(
-          value ? Icons.public : Icons.lock_outline,
-          size: 18,
-          color: colors.secondaryTextColor,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            value ? 'Événement public' : 'Événement privé',
-            style: textStyles.bodyTextStyle.copyWith(
-              color: colors.primaryTextColor,
-            ),
-          ),
-        ),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: colors.accentColor,
-        ),
-      ],
     );
   }
 }

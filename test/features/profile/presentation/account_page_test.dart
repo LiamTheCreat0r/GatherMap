@@ -37,7 +37,6 @@ final _profile = Profile(
   birthdate: null,
   city: 'Toulouse',
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: true,
   createdAt: DateTime(2026, 1, 1),
 );

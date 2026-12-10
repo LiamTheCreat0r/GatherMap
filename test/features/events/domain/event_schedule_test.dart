@@ -11,7 +11,6 @@ Event _event(String id, DateTime scheduledAt) => Event(
   name: id,
   emojiIcon: '🎉',
   color: '#FF5A1F',
-  isPublic: true,
   latitude: null,
   longitude: null,
 );

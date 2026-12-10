@@ -43,7 +43,10 @@ extension SupadartClient on SupabaseClient {
   SupabaseQueryBuilder get circle_member => from('circle_member');
   SupabaseQueryBuilder get profiles => from('profiles');
   SupabaseQueryBuilder get chat => from('chat');
+  SupabaseQueryBuilder get event_bring_item => from('event_bring_item');
   SupabaseQueryBuilder get friend => from('friend');
+  SupabaseQueryBuilder get event_bring_commitment =>
+      from('event_bring_commitment');
   SupabaseQueryBuilder get event_bring => from('event_bring');
   SupabaseQueryBuilder get blocked_user => from('blocked_user');
   SupabaseQueryBuilder get message => from('message');

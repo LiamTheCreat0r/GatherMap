@@ -12,7 +12,6 @@ Profile _profile(String id, String name) => Profile(
   birthdate: null,
   city: null,
   profilePicture: null,
-  privateAccount: false,
   onboardingCompleted: true,
   createdAt: DateTime.utc(2026),
 );
