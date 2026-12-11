@@ -29,6 +29,15 @@ class EventGuestRemoteDataSource {
     return invitation.EventInvitation.converter(rows);
   }
 
+  /// The `respond_to_event` function: the signed-in user's answer to
+  /// [eventId].
+  Future<void> respond(String eventId, {required bool attending}) async {
+    await client.rpc(
+      'respond_to_event',
+      params: {'target_event': eventId, 'attending': attending},
+    );
+  }
+
   /// Profiles whose ids are in [ids]. Returns an empty list for an empty input
   /// instead of issuing a query with an invalid `in` filter.
   Future<List<row.Profile>> fetchProfilesByIds(List<String> ids) async {

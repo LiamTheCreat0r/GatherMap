@@ -82,6 +82,9 @@ class _EmptyGuestRepository implements EventGuestRepository {
     String eventId, {
     required String ownerId,
   }) async => const EventGuestBook();
+
+  @override
+  Future<void> respond(String eventId, {required bool attending}) async {}
 }
 
 Event _event(String name, DateTime scheduledAt) => Event(

@@ -42,4 +42,58 @@ class EventGuestBook {
 
   /// Every invitation row with a person attached, in query order.
   final List<EventGuest> guests;
+
+  /// [userId]'s answer: `true` coming, `false` not coming, `null` when they
+  /// have not answered or hold no invitation (a circle member, say).
+  bool? answerOf(String? userId) {
+    if (userId == null) return null;
+    for (final guest in guests) {
+      if (guest.person.id == userId) return guest.accepted;
+    }
+    return null;
+  }
+
+  /// A copy where [userId]'s answer is [accepted]. A person without an
+  /// invitation row is left out: the next load brings their row and profile.
+  EventGuestBook withAnswer(String userId, bool? accepted) => EventGuestBook(
+    organizer: organizer,
+    guests: [
+      for (final guest in guests)
+        guest.person.id == userId
+            ? EventGuest(person: guest.person, accepted: accepted)
+            : guest,
+    ],
+  );
+}
+
+/// When an event can still be answered: before it starts. The database
+/// applies the same rule (`respond_to_event`).
+abstract final class RsvpRules {
+  /// Whether an event starting at [scheduledAt] still takes answers at [now].
+  static bool isOpen(DateTime scheduledAt, DateTime now) =>
+      scheduledAt.isAfter(now);
+}
+
+/// Why an RSVP was refused.
+enum RsvpErrorKind { notSignedIn, eventMissing, organizer, notInvited, started }
+
+/// An RSVP the database refused, with a French message.
+///
+/// [toString] is the message: `describeError` falls back to it, so controllers
+/// show it without special casing.
+class RsvpException implements Exception {
+  const RsvpException(this.kind);
+
+  final RsvpErrorKind kind;
+
+  @override
+  String toString() => switch (kind) {
+    RsvpErrorKind.notSignedIn => 'Connecte-toi pour répondre.',
+    RsvpErrorKind.eventMissing => 'Cet événement n’existe plus.',
+    RsvpErrorKind.organizer =>
+      'Tu organises cet événement : tu es forcément présent.',
+    RsvpErrorKind.notInvited => 'Tu n’es pas invité à cet événement.',
+    RsvpErrorKind.started =>
+      'L’événement a commencé : les réponses sont closes.',
+  };
 }

@@ -9,10 +9,7 @@ import 'package:gathermap/features/events/domain/event_guest_repository.dart';
 import 'package:gathermap/features/events/presentation/event_guest_controller.dart';
 import 'package:gathermap/features/events/presentation/widgets/event_detail_sheet.dart';
 
-Event _event({
-  String id = 'evt-1',
-  DateTime? scheduledAt,
-}) => Event(
+Event _event({String id = 'evt-1', DateTime? scheduledAt}) => Event(
   id: id,
   ownerId: 'owner-1',
   // 25 October next year: always upcoming, whatever day the suite runs.
@@ -53,10 +50,15 @@ EventGuestBook _book() => EventGuestBook(
 );
 
 class _FakeGuestRepository implements EventGuestRepository {
-  _FakeGuestRepository({this.book});
+  _FakeGuestRepository({this.book, this.respondError});
 
-  final EventGuestBook? book;
+  EventGuestBook? book;
+  final Object? respondError;
   final List<String> requestedEventIds = [];
+  final List<(String, bool)> answers = [];
+
+  /// Who [respond] answers for.
+  String viewer = 'ines';
 
   @override
   Future<EventGuestBook> fetchForEvent(
@@ -66,7 +68,41 @@ class _FakeGuestRepository implements EventGuestRepository {
     requestedEventIds.add(eventId);
     return book ?? const EventGuestBook();
   }
+
+  @override
+  Future<void> respond(String eventId, {required bool attending}) async {
+    answers.add((eventId, attending));
+    if (respondError != null) throw respondError!;
+    book = (book ?? const EventGuestBook()).withAnswer(viewer, attending);
+  }
 }
+
+/// Whether the RSVP button under [key] can be tapped.
+bool _tappable(WidgetTester tester, String key) =>
+    tester
+        .widget<InkWell>(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(InkWell),
+          ),
+        )
+        .onTap !=
+    null;
+
+/// Whether the RSVP button under [key] is marked as the viewer's answer.
+bool _selected(WidgetTester tester, String key) =>
+    tester
+        .widget<Semantics>(
+          find
+              .descendant(
+                of: find.byKey(ValueKey(key)),
+                matching: find.byType(Semantics),
+              )
+              .first,
+        )
+        .properties
+        .selected ==
+    true;
 
 Widget _harness(
   Event event,
@@ -489,7 +525,9 @@ void main() {
     expect(find.text('Aucune photo'), findsOneWidget);
   });
 
-  testWidgets('RSVP count buttons are tappable no-ops', (tester) async {
+  testWidgets('nobody signed in: the counts show, nothing to tap', (
+    tester,
+  ) async {
     final repository = _FakeGuestRepository(book: _book());
     final controller = EventGuestController(repository);
     addTearDown(controller.dispose);
@@ -497,38 +535,89 @@ void main() {
     await tester.pumpWidget(_harness(_event(), controller));
     await tester.pumpAndSettle();
 
-    final callsBefore = repository.requestedEventIds.length;
-
-    await tester.tap(find.byKey(const ValueKey('rsvp-attend')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('rsvp-decline')));
-    await tester.pump();
-
-    expect(tester.takeException(), isNull);
-    expect(controller.attending, 3);
-    expect(repository.requestedEventIds.length, callsBefore);
+    expect(_tappable(tester, 'rsvp-attend'), isFalse);
+    expect(_tappable(tester, 'rsvp-decline'), isFalse);
+    expect(find.text('3 présents', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('a guest can tap the RSVP buttons', (tester) async {
+  testWidgets('a guest answers « Je viens », then changes their mind', (
+    tester,
+  ) async {
+    final repository = _FakeGuestRepository(book: _book());
+    final controller = EventGuestController(repository);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'ines'),
+    );
+    await tester.pumpAndSettle();
+    expect(_tappable(tester, 'rsvp-attend'), isTrue);
+    expect(_tappable(tester, 'rsvp-decline'), isTrue);
+    expect(_selected(tester, 'rsvp-attend'), isFalse);
+    expect(_selected(tester, 'rsvp-decline'), isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('rsvp-attend')));
+    await tester.pumpAndSettle();
+
+    expect(repository.answers, [('evt-1', true)]);
+    expect(_selected(tester, 'rsvp-attend'), isTrue);
+    expect(find.text('4 présents', findRichText: true), findsOneWidget);
+
+    // The answer already given is not sent again.
+    await tester.tap(find.byKey(const ValueKey('rsvp-attend')));
+    await tester.pumpAndSettle();
+    expect(repository.answers, hasLength(1));
+
+    await tester.tap(find.byKey(const ValueKey('rsvp-decline')));
+    await tester.pumpAndSettle();
+
+    expect(repository.answers.last, ('evt-1', false));
+    expect(_selected(tester, 'rsvp-decline'), isTrue);
+    expect(_selected(tester, 'rsvp-attend'), isFalse);
+    expect(find.text('3 présents', findRichText: true), findsOneWidget);
+    expect(find.text('2 absents', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a refused answer is rolled back and explained', (tester) async {
+    final repository = _FakeGuestRepository(
+      book: _book(),
+      respondError: const RsvpException(RsvpErrorKind.notInvited),
+    );
+    final controller = EventGuestController(repository);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'ines'),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('rsvp-attend')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tu n’es pas invité à cet événement.'), findsOneWidget);
+    expect(_selected(tester, 'rsvp-attend'), isFalse);
+    expect(find.text('3 présents', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a started event no longer takes answers', (tester) async {
     final controller = EventGuestController(
       _FakeGuestRepository(book: _book()),
     );
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      _harness(_event(), controller, currentUserId: 'lea'),
+      _harness(
+        _event(scheduledAt: DateTime.now().subtract(const Duration(hours: 1))),
+        controller,
+        currentUserId: 'lea',
+      ),
     );
     await tester.pumpAndSettle();
 
-    for (final key in ['rsvp-attend', 'rsvp-decline']) {
-      final button = tester.widget<InkWell>(
-        find.descendant(
-          of: find.byKey(ValueKey(key)),
-          matching: find.byType(InkWell),
-        ),
-      );
-      expect(button.onTap, isNotNull, reason: key);
-    }
+    expect(_tappable(tester, 'rsvp-attend'), isFalse);
+    expect(_tappable(tester, 'rsvp-decline'), isFalse);
+    // Léa's answer still shows.
+    expect(_selected(tester, 'rsvp-attend'), isTrue);
   });
 
   testWidgets('the organiser cannot answer their own event', (tester) async {
@@ -542,15 +631,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final key in ['rsvp-attend', 'rsvp-decline']) {
-      final button = tester.widget<InkWell>(
-        find.descendant(
-          of: find.byKey(ValueKey(key)),
-          matching: find.byType(InkWell),
-        ),
-      );
-      expect(button.onTap, isNull, reason: key);
-    }
+    expect(_tappable(tester, 'rsvp-attend'), isFalse);
+    expect(_tappable(tester, 'rsvp-decline'), isFalse);
     // The counts still show.
     expect(find.text('3 présents', findRichText: true), findsOneWidget);
   });
