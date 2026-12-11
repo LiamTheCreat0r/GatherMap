@@ -56,10 +56,12 @@ class _MemoryStore implements ThemeModeStore {
 Future<FakeFriendRepository> _pumpAccount(
   WidgetTester tester, {
   List<Friendship> friendships = const [],
+  List<(String, String)> blocks = const [],
 }) async {
   final repository = FakeFriendRepository(
     people: [me, lea, hugo, marc],
     friendships: friendships,
+    blocks: blocks,
   );
   final auth = AuthController()..setSessionForTest(_session());
   final profiles = ProfileController()..setCurrent(_profile);
@@ -306,5 +308,139 @@ void main() {
     await tester.tap(find.byTooltip('Effacer'));
     await tester.pumpAndSettle();
     expect(find.text('DEMANDES D’AMIS (1)'), findsOneWidget);
+  });
+
+  group('friends and blocks', () {
+    const leaFriend = Friendship(
+      id: 'f-1',
+      requesterId: 'lea',
+      addresseeId: 'me',
+      status: FriendshipStatus.accepted,
+    );
+
+    Future<void> chooseFromMenu(
+      WidgetTester tester,
+      String personId,
+      String item,
+    ) async {
+      await tester.ensureVisible(find.byKey(ValueKey('person-menu-$personId')));
+      await tester.tap(find.byKey(ValueKey('person-menu-$personId')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> confirm(WidgetTester tester, String label) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(TextButton, label),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('lists the friends under the requests', (tester) async {
+      await _pumpAccount(tester, friendships: const [leaFriend]);
+
+      expect(find.text('MES AMIS (1)'), findsOneWidget);
+      expect(find.text('Léa Martin'), findsOneWidget);
+      expect(find.text('BLOQUÉS (1)'), findsNothing);
+    });
+
+    testWidgets('a friend is removed only once confirmed', (tester) async {
+      final repository = await _pumpAccount(
+        tester,
+        friendships: const [leaFriend],
+      );
+
+      await chooseFromMenu(tester, 'lea', 'Retirer des amis');
+      expect(find.text('Retirer Léa Martin de vos amis ?'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(repository.friendships, hasLength(1));
+
+      await chooseFromMenu(tester, 'lea', 'Retirer des amis');
+      await confirm(tester, 'Retirer');
+
+      expect(repository.friendships, isEmpty);
+      expect(find.text('MES AMIS (1)'), findsNothing);
+    });
+
+    testWidgets('blocking a friend moves them to the blocked list', (
+      tester,
+    ) async {
+      final repository = await _pumpAccount(
+        tester,
+        friendships: const [leaFriend],
+      );
+
+      await chooseFromMenu(tester, 'lea', 'Bloquer');
+      expect(find.text('Bloquer Léa Martin ?'), findsOneWidget);
+      await confirm(tester, 'Bloquer');
+
+      expect(repository.blocks, [('me', 'lea')]);
+      expect(repository.friendships, isEmpty);
+      expect(find.text('MES AMIS (1)'), findsNothing);
+      expect(find.text('BLOQUÉS (1)'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _rowOf('Léa Martin'),
+          matching: find.text('Débloquer'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('« Débloquer » empties the blocked list', (tester) async {
+      final repository = await _pumpAccount(
+        tester,
+        blocks: const [('me', 'hugo')],
+      );
+      expect(find.text('BLOQUÉS (1)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Débloquer'));
+      await tester.tap(find.text('Débloquer'));
+      await tester.pumpAndSettle();
+
+      expect(repository.blocks, isEmpty);
+      expect(find.text('BLOQUÉS (1)'), findsNothing);
+    });
+
+    testWidgets('a blocked person in the search offers « Débloquer »', (
+      tester,
+    ) async {
+      await _pumpAccount(tester, blocks: const [('me', 'hugo')]);
+
+      await _type(tester, 'hugo');
+
+      expect(
+        find.descendant(
+          of: _rowOf('Hugo Bernard'),
+          matching: find.text('Débloquer'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('person-menu-hugo')), findsNothing);
+    });
+
+    testWidgets('anyone in the search can be blocked from the menu', (
+      tester,
+    ) async {
+      final repository = await _pumpAccount(tester);
+      await _type(tester, 'marc');
+
+      await chooseFromMenu(tester, 'marc', 'Bloquer');
+      await confirm(tester, 'Bloquer');
+
+      expect(repository.blocks, [('me', 'marc')]);
+      expect(
+        find.descendant(
+          of: _rowOf('Marc Lefèvre'),
+          matching: find.text('Débloquer'),
+        ),
+        findsOneWidget,
+      );
+    });
   });
 }

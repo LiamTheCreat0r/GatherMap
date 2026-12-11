@@ -7,7 +7,8 @@ import 'friend_mapper.dart';
 import 'friend_remote_data_source.dart';
 import 'people_search_query.dart';
 
-/// [FriendRepository] backed by the Supabase `friend` and `profiles` tables.
+/// [FriendRepository] backed by the Supabase `friend`, `blocked_user` and
+/// `profiles` tables.
 class SupabaseFriendRepository implements FriendRepository {
   SupabaseFriendRepository(this._source, this._mapper);
 
@@ -92,4 +93,30 @@ class SupabaseFriendRepository implements FriendRepository {
 
   @override
   Future<void> remove(String friendshipId) => _source.delete(friendshipId);
+
+  @override
+  Future<List<String>> fetchBlockedIds(String userId) async {
+    final rows = await _source.fetchBlocks(userId);
+    return [for (final row in rows) row.blockedId];
+  }
+
+  @override
+  Future<void> block({required String from, required String target}) async {
+    try {
+      await _source.insertBlock(blockerId: from, blockedId: target);
+    } on PostgrestApiException catch (error) {
+      // blocked_user_pair_unique: already blocked, which is what was asked.
+      if (error.errorCode == '23505') return;
+      if (error.errorCode == '42501' || error.errorCode == '23514') {
+        throw const FriendshipException(
+          'Impossible de bloquer cette personne.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> unblock({required String from, required String target}) =>
+      _source.deleteBlock(blockerId: from, blockedId: target);
 }

@@ -5,10 +5,12 @@ import '../domain/friend_repository.dart';
 import '../domain/friendship.dart';
 import '../domain/person.dart';
 
-/// People search and the signed-in user's friend graph.
+/// People search, the signed-in user's friend graph and the people they
+/// blocked.
 ///
 /// Follows the session like `ProfileController`: [syncSession] is called from
-/// the provider scope on every auth change and loads the user's friendships.
+/// the provider scope on every auth change and loads the user's friendships
+/// and blocks.
 /// Search results are kept apart from the graph, and [relationTo] combines the
 /// two to decide which action each result offers.
 class FriendController extends BaseController {
@@ -21,7 +23,10 @@ class FriendController extends BaseController {
 
   String? _userId;
   List<Friendship> _friendships = const [];
-  Map<String, Person> _requesters = const {};
+  List<String> _blockedIds = const [];
+
+  /// Who the ids of [_friendships] and [_blockedIds] are.
+  Map<String, Person> _people = const {};
 
   String _query = '';
   List<Person> _results = const [];
@@ -57,12 +62,33 @@ class FriendController extends BaseController {
         if (friendship.isPending && friendship.addresseeId == me)
           FriendRequest(
             friendship: friendship,
-            from:
-                _requesters[friendship.requesterId] ??
-                Person(id: friendship.requesterId),
+            from: _personFor(friendship.requesterId),
           ),
     ];
   }
+
+  /// Accepted friends, by name.
+  List<Person> get friends {
+    final me = _userId;
+    if (me == null) return const [];
+    return [
+      for (final friendship in _friendships)
+        if (!friendship.isPending) _personFor(friendship.otherThan(me)),
+    ]..sort(_byName);
+  }
+
+  /// People the user blocked, most recent first.
+  List<Person> get blockedPeople => [
+    for (final id in _blockedIds) _personFor(id),
+  ];
+
+  /// Whether the user blocked [personId].
+  bool hasBlocked(String personId) => _blockedIds.contains(personId);
+
+  Person _personFor(String id) => _people[id] ?? Person(id: id);
+
+  static int _byName(Person a, Person b) =>
+      a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
 
   /// The row linking the user to [personId], if any.
   Friendship? friendshipWith(String personId) {
@@ -76,8 +102,9 @@ class FriendController extends BaseController {
     return null;
   }
 
-  /// How the user stands with [personId].
+  /// How the user stands with [personId]. A block wins over anything else.
   FriendRelation relationTo(String personId) {
+    if (hasBlocked(personId)) return FriendRelation.blocked;
     final me = _userId;
     final friendship = friendshipWith(personId);
     if (me == null || friendship == null) return FriendRelation.none;
@@ -96,7 +123,8 @@ class FriendController extends BaseController {
     if (userId == _userId) return;
     _userId = userId;
     _friendships = const [];
-    _requesters = const {};
+    _blockedIds = const [];
+    _people = const {};
     _query = '';
     _results = const [];
     _searching = false;
@@ -112,7 +140,7 @@ class FriendController extends BaseController {
     });
   }
 
-  /// Loads the user's friendships and who sent the pending requests.
+  /// Loads the user's friendships, their blocks, and who those people are.
   Future<void> load() {
     final me = _userId;
     if (me == null) return Future.value();
@@ -120,8 +148,7 @@ class FriendController extends BaseController {
     return runAction(() async {
       final loaded = await _fetchGraph(me);
       if (token != _loadToken) return;
-      _friendships = loaded.friendships;
-      _requesters = loaded.requesters;
+      _apply(loaded);
     });
   }
 
@@ -156,6 +183,7 @@ class FriendController extends BaseController {
     if (me == null) return;
     final sent = await _repository.sendRequest(from: me, to: person.id);
     _friendships = [sent, ..._friendships];
+    _people = {..._people, person.id: person};
   }, reloadOnFailure: true);
 
   /// Accepts the pending request [friendship].
@@ -177,6 +205,28 @@ class FriendController extends BaseController {
             .where((row) => row.id != friendship.id)
             .toList();
       });
+
+  /// Blocks [person]: any request or friendship with them goes (the database
+  /// deletes it too), and they can no longer send a request.
+  Future<void> block(Person person) => _act(person.id, () async {
+    final me = _userId;
+    if (me == null) return;
+    await _repository.block(from: me, target: person.id);
+    _friendships = _friendships
+        .where((row) => !(row.involves(me) && row.involves(person.id)))
+        .toList();
+    _blockedIds = [person.id, ..._blockedIds.where((id) => id != person.id)];
+    _people = {..._people, person.id: _people[person.id] ?? person};
+  }, reloadOnFailure: true);
+
+  /// Unblocks [person]. They are not friends again; either side may send a
+  /// new request.
+  Future<void> unblock(Person person) => _act(person.id, () async {
+    final me = _userId;
+    if (me == null) return;
+    await _repository.unblock(from: me, target: person.id);
+    _blockedIds = _blockedIds.where((id) => id != person.id).toList();
+  }, reloadOnFailure: true);
 
   String _otherSide(Friendship friendship) {
     final me = _userId;
@@ -212,26 +262,39 @@ class FriendController extends BaseController {
     try {
       final loaded = await _fetchGraph(me);
       if (token != _loadToken) return;
-      _friendships = loaded.friendships;
-      _requesters = loaded.requesters;
+      _apply(loaded);
       notifySafely();
     } on Object {
       // The original failure is already on screen; a second one adds nothing.
     }
   }
 
-  Future<({List<Friendship> friendships, Map<String, Person> requesters})>
-  _fetchGraph(String me) async {
+  void _apply(_Graph loaded) {
+    _friendships = loaded.friendships;
+    _blockedIds = loaded.blockedIds;
+    _people = loaded.people;
+  }
+
+  /// The friendships and blocks of [me], plus the people on the other end of
+  /// them, in one go.
+  Future<_Graph> _fetchGraph(String me) async {
     final friendships = await _repository.fetchFriendships(me);
-    final requesterIds = {
-      for (final friendship in friendships)
-        if (friendship.isPending && friendship.addresseeId == me)
-          friendship.requesterId,
+    final blockedIds = await _repository.fetchBlockedIds(me);
+    final ids = {
+      for (final friendship in friendships) friendship.otherThan(me),
+      ...blockedIds,
     }.toList();
-    final people = await _repository.fetchPeople(requesterIds);
+    final people = await _repository.fetchPeople(ids);
     return (
       friendships: friendships,
-      requesters: {for (final person in people) person.id: person},
+      blockedIds: blockedIds,
+      people: {for (final person in people) person.id: person},
     );
   }
 }
+
+typedef _Graph = ({
+  List<Friendship> friendships,
+  List<String> blockedIds,
+  Map<String, Person> people,
+});

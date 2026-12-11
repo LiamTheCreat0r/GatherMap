@@ -4,7 +4,8 @@ import '../../../../core/theme/app_themes.dart';
 import '../../domain/friendship.dart';
 
 /// The one action next to a search result, chosen by [relation]:
-/// "Ajouter", "Demandé" (tap cancels), "Accepter", or a static "Amis".
+/// "Ajouter", "Demandé" (tap cancels), "Accepter", "Débloquer", or a static
+/// "Amis".
 class FriendActionButton extends StatelessWidget {
   const FriendActionButton({
     super.key,
@@ -12,6 +13,7 @@ class FriendActionButton extends StatelessWidget {
     required this.onAdd,
     required this.onCancel,
     required this.onAccept,
+    required this.onUnblock,
     this.busy = false,
   });
 
@@ -19,6 +21,7 @@ class FriendActionButton extends StatelessWidget {
   final VoidCallback onAdd;
   final VoidCallback onCancel;
   final VoidCallback onAccept;
+  final VoidCallback onUnblock;
 
   /// Disables the button while its request is in flight.
   final bool busy;
@@ -45,6 +48,11 @@ class FriendActionButton extends StatelessWidget {
         onPressed: busy ? null : onAccept,
       ),
       FriendRelation.friends => const _FriendsBadge(),
+      FriendRelation.blocked => CompactOutlinedButton(
+        label: 'Débloquer',
+        icon: Icons.block,
+        onPressed: busy ? null : onUnblock,
+      ),
     };
   }
 }

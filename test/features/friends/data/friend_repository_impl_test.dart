@@ -5,6 +5,7 @@ import 'package:gathermap/features/friends/data/friend_remote_data_source.dart';
 import 'package:gathermap/features/friends/data/friend_repository_impl.dart';
 import 'package:gathermap/features/friends/data/people_search_query.dart';
 import 'package:gathermap/features/friends/domain/friendship.dart';
+import 'package:gathermap/models/blocked_user.dart';
 import 'package:gathermap/models/friend.dart';
 import 'package:gathermap/models/profile.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,11 +31,41 @@ Profile _profile(
 /// Serves canned rows instead of querying; the service it extends is never
 /// asked for a client.
 class _CannedSource extends FriendRemoteDataSource {
-  _CannedSource({this.profiles = const [], this.insertFailure})
-    : super(SupabaseService());
+  _CannedSource({
+    this.profiles = const [],
+    this.insertFailure,
+    this.blocks = const [],
+    this.blockFailure,
+  }) : super(SupabaseService());
 
   final List<Profile> profiles;
   final Object? insertFailure;
+  final List<BlockedUser> blocks;
+  final Object? blockFailure;
+  final List<(String, String)> blocked = [];
+  final List<(String, String)> unblocked = [];
+
+  @override
+  Future<List<BlockedUser>> fetchBlocks(String blockerId) async => blocks;
+
+  @override
+  Future<void> insertBlock({
+    required String blockerId,
+    required String blockedId,
+  }) async {
+    final failure = blockFailure;
+    if (failure != null) throw failure;
+    blocked.add((blockerId, blockedId));
+  }
+
+  @override
+  Future<void> deleteBlock({
+    required String blockerId,
+    required String blockedId,
+  }) async {
+    unblocked.add((blockerId, blockedId));
+  }
+
   PeopleSearchQuery? lastQuery;
   int? lastLimit;
 
@@ -191,6 +222,68 @@ void main() {
       expect(
         () => repository.sendRequest(from: 'me', to: 'lea'),
         throwsA(same(failure)),
+      );
+    });
+  });
+
+  group('blocking', () {
+    PostgrestApiException refusal(String code) => PostgrestApiException(
+      message: 'refused',
+      statusCode: 409,
+      errorCode: code,
+    );
+
+    test('the blocked ids come from the block rows', () async {
+      final source = _CannedSource(
+        blocks: [
+          BlockedUser(
+            id: 'b-1',
+            blockedAt: DateTime(2026, 12, 1),
+            blockerId: 'me',
+            blockedId: 'lea',
+          ),
+        ],
+      );
+      final repository = SupabaseFriendRepository(source, const FriendMapper());
+
+      expect(await repository.fetchBlockedIds('me'), ['lea']);
+    });
+
+    test('block and unblock write the pair', () async {
+      final source = _CannedSource();
+      final repository = SupabaseFriendRepository(source, const FriendMapper());
+
+      await repository.block(from: 'me', target: 'lea');
+      await repository.unblock(from: 'me', target: 'lea');
+
+      expect(source.blocked, [('me', 'lea')]);
+      expect(source.unblocked, [('me', 'lea')]);
+    });
+
+    test('blocking someone already blocked is not an error', () async {
+      final repository = SupabaseFriendRepository(
+        _CannedSource(blockFailure: refusal('23505')),
+        const FriendMapper(),
+      );
+
+      await expectLater(repository.block(from: 'me', target: 'lea'), completes);
+    });
+
+    test('a refused block reads as a French message', () async {
+      final repository = SupabaseFriendRepository(
+        _CannedSource(blockFailure: refusal('42501')),
+        const FriendMapper(),
+      );
+
+      await expectLater(
+        repository.block(from: 'me', target: 'lea'),
+        throwsA(
+          isA<FriendshipException>().having(
+            (e) => e.message,
+            'message',
+            'Impossible de bloquer cette personne.',
+          ),
+        ),
       );
     });
   });

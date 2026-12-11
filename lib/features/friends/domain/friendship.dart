@@ -69,6 +69,9 @@ enum FriendRelation {
 
   /// Already friends.
   friends,
+
+  /// The signed-in user blocked them: "Débloquer".
+  blocked,
 }
 
 /// A friend-graph write the database refused for a reason the user can act

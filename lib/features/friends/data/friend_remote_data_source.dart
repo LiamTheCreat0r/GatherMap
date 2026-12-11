@@ -1,13 +1,14 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/supabase/supabase_service.dart';
+import '../../../models/blocked_user.dart' as blocked;
 import '../../../models/friend.dart' as friend;
 import '../../../models/profile.dart' as row;
 import '../../../models/supadart_header.dart';
 import '../domain/friendship.dart';
 import 'people_search_query.dart';
 
-/// Raw `friend` + `profiles` access for the friends feature.
+/// Raw `friend`, `blocked_user` and `profiles` access for the friends feature.
 ///
 /// Returns generated rows only; [FriendMapper] turns them into domain types,
 /// so the generated classes never leave `data/`.
@@ -85,5 +86,36 @@ class FriendRemoteDataSource {
   /// Deletes the row [id].
   Future<void> delete(String id) async {
     await client.friend.delete().eq(friend.Friend.c_id, id);
+  }
+
+  /// The block rows of [blockerId], most recent first. RLS only ever shows a
+  /// user their own blocks.
+  Future<List<blocked.BlockedUser>> fetchBlocks(String blockerId) async {
+    final rows = await client.blocked_user
+        .select()
+        .eq(blocked.BlockedUser.c_blockerId, blockerId)
+        .order(blocked.BlockedUser.c_blockedAt, ascending: false);
+    return blocked.BlockedUser.converter(rows);
+  }
+
+  /// Inserts the block of [blockedId] by [blockerId].
+  Future<void> insertBlock({
+    required String blockerId,
+    required String blockedId,
+  }) async {
+    await client.blocked_user.insert(
+      blocked.BlockedUser.insert(blockerId: blockerId, blockedId: blockedId),
+    );
+  }
+
+  /// Deletes the block of [blockedId] by [blockerId].
+  Future<void> deleteBlock({
+    required String blockerId,
+    required String blockedId,
+  }) async {
+    await client.blocked_user
+        .delete()
+        .eq(blocked.BlockedUser.c_blockerId, blockerId)
+        .eq(blocked.BlockedUser.c_blockedId, blockedId);
   }
 }

@@ -33,7 +33,6 @@ import '../../features/friends/data/friend_mapper.dart';
 import '../../features/friends/data/friend_remote_data_source.dart';
 import '../../features/friends/data/friend_repository_impl.dart';
 import '../../features/friends/domain/friend_repository.dart';
-import '../../features/friends/presentation/blocked_user_controller.dart';
 import '../../features/friends/presentation/friend_controller.dart';
 import '../../features/invitations/data/event_invite_mapper.dart';
 import '../../features/invitations/data/event_invite_remote_data_source.dart';
@@ -183,7 +182,6 @@ Widget buildProviderScope({
         create: (_) => FriendController(deps.friendRepository),
         update: (_, auth, friends) => friends!..syncSession(auth.userId),
       ),
-      ChangeNotifierProvider(create: (_) => BlockedUserController()),
     ],
     child: child,
   );

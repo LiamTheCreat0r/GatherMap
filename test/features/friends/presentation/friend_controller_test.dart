@@ -249,4 +249,144 @@ void main() {
       expect(controller.relationTo('lea'), FriendRelation.requestSent);
     });
   });
+
+  group('friends list', () {
+    test('lists accepted friends by name, not pending requests', () async {
+      final repository = FakeFriendRepository(
+        people: [lea, hugo, ines],
+        friendships: const [
+          Friendship(
+            id: 'f-1',
+            requesterId: 'me',
+            addresseeId: 'lea',
+            status: FriendshipStatus.accepted,
+          ),
+          Friendship(
+            id: 'f-2',
+            requesterId: 'hugo',
+            addresseeId: 'me',
+            status: FriendshipStatus.accepted,
+          ),
+          Friendship(
+            id: 'f-3',
+            requesterId: 'ines',
+            addresseeId: 'me',
+            status: FriendshipStatus.pending,
+          ),
+        ],
+      );
+
+      final controller = await signedIn(repository);
+
+      expect(controller.friends, [hugo, lea]);
+    });
+
+    test('a request sent then accepted shows the person by name', () async {
+      final repository = FakeFriendRepository(people: [lea]);
+      final controller = await signedIn(repository);
+
+      await controller.sendRequest(lea);
+      // Léa accepts on her side; the next load picks it up.
+      await repository.accept(repository.friendships.single.id);
+      await controller.load();
+
+      expect(controller.friends, [lea]);
+    });
+  });
+
+  group('blocking', () {
+    const friendship = Friendship(
+      id: 'f-1',
+      requesterId: 'lea',
+      addresseeId: 'me',
+      status: FriendshipStatus.accepted,
+    );
+
+    test('loads who the user blocked, with their names', () async {
+      final repository = FakeFriendRepository(
+        people: [lea, hugo],
+        blocks: const [('me', 'hugo'), ('lea', 'me')],
+      );
+
+      final controller = await signedIn(repository);
+
+      // Only my own blocks; Léa blocking me is not mine to see.
+      expect(controller.blockedPeople, [hugo]);
+      expect(controller.relationTo('hugo'), FriendRelation.blocked);
+      expect(controller.relationTo('lea'), FriendRelation.none);
+    });
+
+    test('blocking a friend ends the friendship', () async {
+      final repository = FakeFriendRepository(
+        people: [lea],
+        friendships: const [friendship],
+      );
+      final controller = await signedIn(repository);
+      expect(controller.friends, [lea]);
+
+      await controller.block(lea);
+
+      expect(controller.friends, isEmpty);
+      expect(controller.friendships, isEmpty);
+      expect(controller.blockedPeople, [lea]);
+      expect(controller.relationTo('lea'), FriendRelation.blocked);
+      expect(repository.blocks, [('me', 'lea')]);
+      expect(repository.friendships, isEmpty);
+    });
+
+    test('blocking someone from the search remembers who they are', () async {
+      final repository = FakeFriendRepository(people: [marc]);
+      final controller = await signedIn(repository);
+
+      await controller.block(marc);
+
+      expect(controller.blockedPeople, [marc]);
+    });
+
+    test('unblocking does not make them friends again', () async {
+      final repository = FakeFriendRepository(
+        people: [lea],
+        friendships: const [friendship],
+      );
+      final controller = await signedIn(repository);
+      await controller.block(lea);
+
+      await controller.unblock(lea);
+
+      expect(controller.blockedPeople, isEmpty);
+      expect(controller.relationTo('lea'), FriendRelation.none);
+      expect(repository.blocks, isEmpty);
+    });
+
+    test('a failed block keeps the friendship and reports why', () async {
+      final repository = FakeFriendRepository(
+        people: [lea],
+        friendships: const [friendship],
+      );
+      final controller = await signedIn(repository);
+      repository.failNext = const FriendshipException('Hors ligne');
+
+      await controller.block(lea);
+
+      expect(controller.error, 'Hors ligne');
+      expect(controller.relationTo('lea'), FriendRelation.friends);
+      expect(controller.blockedPeople, isEmpty);
+    });
+
+    test('a blocked person cannot send a request to their blocker', () async {
+      final repository = FakeFriendRepository(
+        people: [lea],
+        blocks: const [('lea', 'me')],
+      );
+      final controller = await signedIn(repository);
+
+      await controller.sendRequest(lea);
+
+      expect(
+        controller.error,
+        'Impossible d’envoyer une demande à cette personne.',
+      );
+      expect(controller.relationTo('lea'), FriendRelation.none);
+    });
+  });
 }
