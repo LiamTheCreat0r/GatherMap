@@ -1,0 +1,149 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gathermap/features/chats/data/chat_mapper.dart';
+import 'package:gathermap/features/chats/domain/chat_message.dart';
+import 'package:gathermap/features/chats/domain/chat_summary.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  const mapper = ChatMapper();
+
+  group('toSummary', () {
+    test('reads an event row of chat_summaries()', () {
+      final summary = mapper.toSummary({
+        'chat_id': 'chat-1',
+        'kind': 'event',
+        'target_id': 'evt-1',
+        'title': 'Pique-nique',
+        'emoji': '🧺',
+        'scheduled_at': '2026-12-12T10:00:00+00:00',
+        'friend_id': null,
+        'friend_name': null,
+        'friend_surname': null,
+        'friend_username': null,
+        'member_names': <dynamic>[],
+        'last_message': 'J’apporte le pain',
+        'last_sender_id': 'u-2',
+        'last_sender_name': 'Sarah',
+        'last_message_at': '2026-12-10T08:30:00+00:00',
+        'unread_count': 3,
+      });
+
+      expect(summary.id, 'chat-1');
+      expect(summary.kind, ChatKind.event);
+      expect(summary.eventId, 'evt-1');
+      expect(summary.emoji, '🧺');
+      expect(summary.scheduledAt?.toUtc(), DateTime.utc(2026, 12, 12, 10));
+      expect(summary.lastMessage?.content, 'J’apporte le pain');
+      expect(summary.lastMessage?.senderName, 'Sarah');
+      expect(
+        summary.lastMessage?.sentAt.toUtc(),
+        DateTime.utc(2026, 12, 10, 8, 30),
+      );
+      expect(summary.unreadCount, 3);
+    });
+
+    test('a friend row is named after the friend', () {
+      final summary = mapper.toSummary({
+        'chat_id': 'chat-2',
+        'kind': 'friend',
+        'target_id': 'friendship-1',
+        'title': '',
+        'friend_id': 'u-3',
+        'friend_name': 'Camille',
+        'friend_surname': 'Martin',
+        'friend_username': 'cam',
+        'member_names': null,
+        'unread_count': 0,
+      });
+
+      expect(summary.kind, ChatKind.friend);
+      expect(summary.friendId, 'u-3');
+      expect(summary.displayTitle, 'Camille Martin');
+      expect(summary.lastMessage, isNull);
+    });
+
+    test('a friend without a name falls back to the handle', () {
+      final summary = mapper.toSummary({
+        'chat_id': 'chat-3',
+        'kind': 'friend',
+        'target_id': 'friendship-2',
+        'friend_name': ' ',
+        'friend_surname': '',
+        'friend_username': 'theo',
+      });
+      expect(summary.displayTitle, 'theo');
+    });
+
+    test('a circle row keeps its members and survives a string count', () {
+      final summary = mapper.toSummary({
+        'chat_id': 'chat-4',
+        'kind': 'circle',
+        'target_id': 'circle-1',
+        'title': '',
+        'member_names': ['Léa', 'Tom'],
+        'unread_count': '12',
+      });
+
+      expect(summary.circleId, 'circle-1');
+      expect(summary.memberNames, ['Léa', 'Tom']);
+      expect(summary.displayTitle, 'Léa, Tom');
+      expect(summary.unreadCount, 12);
+    });
+  });
+
+  test('toMessage names the sender when known', () {
+    final message = mapper.toMessage(
+      {
+        'id': 'm-1',
+        'chat_id': 'chat-1',
+        'sender_id': 'u-2',
+        'content': 'Salut',
+        'created_at': '2026-12-10T08:30:00Z',
+      },
+      names: {'u-2': 'Sarah'},
+    );
+
+    expect(message.senderName, 'Sarah');
+    expect(message.sentAt.toUtc(), DateTime.utc(2026, 12, 10, 8, 30));
+    expect(message.isFrom('u-2'), isTrue);
+    expect(message.isFrom(null), isFalse);
+  });
+
+  test('toMessageInsert sends only the columns the client owns', () {
+    expect(mapper.toMessageInsert(chatId: 'c', senderId: 'u', content: 'hey'), {
+      'chat_id': 'c',
+      'sender_id': 'u',
+      'content': 'hey',
+    });
+  });
+
+  group('mapError', () {
+    test('an RLS refusal becomes a French message', () {
+      final mapped = mapper.mapError(
+        const PostgrestApiException(
+          message: 'denied',
+          statusCode: 403,
+          errorCode: '42501',
+        ),
+      );
+      expect(mapped, isA<ChatException>());
+      expect(mapped.toString(), contains('ne participez plus'));
+    });
+
+    test('a missing function says the server is not ready', () {
+      final mapped = mapper.mapError(
+        const PostgrestApiException(
+          message: 'missing',
+          statusCode: 404,
+          errorCode: 'PGRST202',
+        ),
+      );
+      expect(mapped, isA<ChatException>());
+    });
+
+    test('anything else passes through', () {
+      final error = StateError('boom');
+      expect(mapper.mapError(error), same(error));
+    });
+  });
+}

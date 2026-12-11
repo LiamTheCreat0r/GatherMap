@@ -51,8 +51,6 @@ void main() {
   /// behind a repository. Shrink this list; don't grow it otherwise.
   const unmigratedFeatures = {
     'auth',
-    'chats',
-    'circles',
     'friends',
     'invitations',
     'profile',

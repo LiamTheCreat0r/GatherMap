@@ -3,10 +3,15 @@ import 'package:provider/provider.dart';
 
 import '../../data/supabase/supabase_service.dart';
 import '../../features/auth/presentation/auth_controller.dart';
-import '../../features/chats/presentation/chat_controller.dart';
-import '../../features/chats/presentation/message_controller.dart';
-import '../../features/circles/presentation/circle_controller.dart';
-import '../../features/circles/presentation/circle_member_controller.dart';
+import '../../features/chats/data/chat_mapper.dart';
+import '../../features/chats/data/chat_remote_data_source.dart';
+import '../../features/chats/data/chat_repository_impl.dart';
+import '../../features/chats/domain/chat_repository.dart';
+import '../../features/chats/presentation/chat_list_controller.dart';
+import '../../features/circles/data/circle_mapper.dart';
+import '../../features/circles/data/circle_remote_data_source.dart';
+import '../../features/circles/data/circle_repository_impl.dart';
+import '../../features/circles/domain/circle_repository.dart';
 import '../../features/events/data/address_service.dart';
 import '../../features/events/data/bring_list_mapper.dart';
 import '../../features/events/data/bring_list_remote_data_source.dart';
@@ -45,8 +50,8 @@ import '../../features/profile/presentation/profile_controller.dart';
 /// never runs).
 class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
-  /// [eventInviteRepository] and [friendRepository] replace the
-  /// Supabase-backed ones, so widget tests can mount the real provider scope
+  /// [eventInviteRepository], [friendRepository], [chatRepository] and
+  /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
   /// on in-memory fakes.
   AppDependencies({
     SupabaseService? service,
@@ -55,6 +60,8 @@ class AppDependencies {
     BringListRepository? bringListRepository,
     EventInviteRepository? eventInviteRepository,
     FriendRepository? friendRepository,
+    ChatRepository? chatRepository,
+    CircleRepository? circleRepository,
   }) : _service = service ?? SupabaseService() {
     this.eventRepository =
         eventRepository ??
@@ -86,6 +93,18 @@ class AppDependencies {
           FriendRemoteDataSource(_service),
           const FriendMapper(),
         );
+    this.chatRepository =
+        chatRepository ??
+        SupabaseChatRepository(
+          ChatRemoteDataSource(_service),
+          const ChatMapper(),
+        );
+    this.circleRepository =
+        circleRepository ??
+        SupabaseCircleRepository(
+          CircleRemoteDataSource(_service),
+          const CircleMapper(),
+        );
   }
 
   final SupabaseService _service;
@@ -105,6 +124,12 @@ class AppDependencies {
   /// People search and the friend graph.
   late final FriendRepository friendRepository;
 
+  /// Conversations and messages: the Messages tab and the event chat.
+  late final ChatRepository chatRepository;
+
+  /// Creating and managing circles.
+  late final CircleRepository circleRepository;
+
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
 }
@@ -123,6 +148,8 @@ Widget buildProviderScope({
     providers: [
       Provider<AddressSearch>.value(value: deps.addressSearch),
       Provider<EventInviteRepository>.value(value: deps.eventInviteRepository),
+      Provider<ChatRepository>.value(value: deps.chatRepository),
+      Provider<CircleRepository>.value(value: deps.circleRepository),
       ChangeNotifierProvider(create: (_) => AuthController()),
 
       // The profile cache is not per-table: it follows the session, so it is a
@@ -144,10 +171,12 @@ Widget buildProviderScope({
         create: (_) => BringListController(deps.bringListRepository),
       ),
       ChangeNotifierProvider(create: (_) => EventInvitationController()),
-      ChangeNotifierProvider(create: (_) => CircleController()),
-      ChangeNotifierProvider(create: (_) => CircleMemberController()),
-      ChangeNotifierProvider(create: (_) => ChatController()),
-      ChangeNotifierProvider(create: (_) => MessageController()),
+      // The Messages list belongs to the signed-in user too: it reloads and
+      // re-subscribes to realtime on a new session.
+      ChangeNotifierProxyProvider<AuthController, ChatListController>(
+        create: (_) => ChatListController(deps.chatRepository),
+        update: (_, auth, chats) => chats!..syncSession(auth.userId),
+      ),
       // Same shape as the profile: the friend graph belongs to the signed-in
       // user, so it follows AuthController and reloads on a new session.
       ChangeNotifierProxyProvider<AuthController, FriendController>(

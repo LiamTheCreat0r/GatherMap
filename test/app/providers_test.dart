@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gathermap/core/di/providers.dart';
 import 'package:gathermap/core/state/base_controller.dart';
 import 'package:gathermap/features/auth/presentation/auth_controller.dart';
+import 'package:gathermap/features/chats/presentation/chat_list_controller.dart';
 import 'package:gathermap/features/events/domain/event.dart';
 import 'package:gathermap/features/events/domain/event_repository.dart';
 import 'package:gathermap/features/events/presentation/bring_list_controller.dart';
@@ -57,6 +58,18 @@ void main() {
     expect(dependencies.eventGuestRepository, isNotNull);
     expect(dependencies.bringListRepository, isNotNull);
     expect(dependencies.friendRepository, isNotNull);
+    expect(dependencies.chatRepository, isNotNull);
+    expect(dependencies.circleRepository, isNotNull);
+  });
+
+  test('the Messages list builds without touching the network', () {
+    // Realtime and the first load only start on a sign-in.
+    final controller = ChatListController(AppDependencies().chatRepository);
+    addTearDown(controller.dispose);
+
+    expect(controller.status, ControllerStatus.idle);
+    expect(controller.chats, isEmpty);
+    expect(controller.hasLoaded, isFalse);
   });
 
   test('the bring-list controller builds without touching the network', () {
