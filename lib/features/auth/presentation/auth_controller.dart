@@ -254,6 +254,32 @@ class AuthController extends BaseController {
     return true;
   }
 
+  /// Deletes the signed-in account for good, then signs out.
+  ///
+  /// Runs the `delete_own_account` database function
+  /// (`supabase/migrations/20261211130000_delete_account.sql`), which removes
+  /// the user from `auth.users`; every row of theirs follows by cascade.
+  /// Returns whether the account is gone; on failure the session is kept and
+  /// the reason is in [error].
+  Future<bool> deleteAccount() async {
+    final deleted = await runQuery<bool>(() async {
+      await client.rpc('delete_own_account');
+      return true;
+    });
+    if (deleted != true) return false;
+
+    // The account no longer exists, so the logout call may be refused (GoTrue
+    // answers 403/404, which supabase_auth ignores); the local session goes
+    // either way.
+    await signOut();
+    if (isSignedIn) {
+      _session = null;
+      clearError();
+      notifySafely();
+    }
+    return true;
+  }
+
   /// Signs out and drops the local session. The profile cache is cleared by
   /// `ProfileController.syncSession`, which follows [userId].
   Future<void> signOut() => runAction(() async {

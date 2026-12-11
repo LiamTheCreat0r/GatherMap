@@ -23,6 +23,8 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool _signingOut = false;
   String? _signOutError;
+  bool _deleting = false;
+  String? _deleteError;
 
   /// Not built yet: says so rather than doing nothing on tap.
   void _comingSoon() {
@@ -50,6 +52,38 @@ class _SettingsPageState extends State<SettingsPage> {
     // The gate under the shell now shows the login page; this route sits on
     // top of it, so clear the way back down.
     Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  /// Asks for confirmation, then deletes the account for good. On success the
+  /// gate under the shell shows the login page, so the way back is cleared.
+  Future<void> _deleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const DeleteAccountDialog(),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final auth = context.read<AuthController>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final navigator = Navigator.of(context);
+    setState(() {
+      _deleting = true;
+      _deleteError = null;
+    });
+    final deleted = await auth.deleteAccount();
+    if (!mounted) return;
+
+    if (!deleted) {
+      setState(() {
+        _deleting = false;
+        _deleteError = auth.error ?? 'La suppression a échoué.';
+      });
+      return;
+    }
+    navigator.popUntil((route) => route.isFirst);
+    messenger?.showSnackBar(
+      const SnackBar(content: Text('Votre compte a été supprimé.')),
+    );
   }
 
   @override
@@ -93,9 +127,20 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: 'Se déconnecter',
                   color: colors.dangerColor,
                   showChevron: false,
-                  onTap: _signingOut ? null : _signOut,
+                  onTap: _signingOut || _deleting ? null : _signOut,
                 ),
                 AppErrorText(message: _signOutError),
+                _SettingsItem(
+                  key: const ValueKey('settings-delete-account'),
+                  icon: Icons.delete_forever_outlined,
+                  title: _deleting
+                      ? 'Suppression en cours…'
+                      : 'Supprimer mon compte',
+                  color: colors.dangerColor,
+                  showChevron: false,
+                  onTap: _signingOut || _deleting ? null : _deleteAccount,
+                ),
+                AppErrorText(message: _deleteError),
                 const SizedBox(height: 32),
                 AboutFooter(loadVersion: widget.loadVersion),
               ],
@@ -110,6 +155,7 @@ class _SettingsPageState extends State<SettingsPage> {
 /// One row of the settings list.
 class _SettingsItem extends StatelessWidget {
   const _SettingsItem({
+    super.key,
     required this.icon,
     required this.title,
     required this.onTap,
@@ -153,6 +199,79 @@ class _SettingsItem extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Confirms the deletion of the account: the user types [confirmationWord]
+/// before the red button unlocks. Pops `true` to go ahead.
+class DeleteAccountDialog extends StatefulWidget {
+  const DeleteAccountDialog({super.key});
+
+  /// What the user types to confirm, case and surrounding spaces ignored.
+  static const String confirmationWord = 'SUPPRIMER';
+
+  @override
+  State<DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
+  final _controller = TextEditingController();
+
+  bool get _confirmed =>
+      _controller.text.trim().toUpperCase() ==
+      DeleteAccountDialog.confirmationWord;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return AlertDialog(
+      title: const Text('Supprimer mon compte ?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Votre profil, vos événements, vos cercles, vos amis et vos '
+            'messages seront effacés définitivement. Cette action est '
+            'irréversible.',
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Tapez ${DeleteAccountDialog.confirmationWord} pour confirmer.',
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('delete-account-confirmation'),
+            controller: _controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              hintText: DeleteAccountDialog.confirmationWord,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Annuler'),
+        ),
+        TextButton(
+          key: const ValueKey('delete-account-confirm'),
+          onPressed: _confirmed ? () => Navigator.of(context).pop(true) : null,
+          style: TextButton.styleFrom(foregroundColor: colors.dangerColor),
+          child: const Text('Supprimer'),
+        ),
+      ],
     );
   }
 }
