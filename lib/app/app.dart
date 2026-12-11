@@ -8,6 +8,7 @@ import '../features/chats/domain/chat_summary.dart';
 import '../features/chats/presentation/conversation_page.dart';
 import '../features/circles/presentation/circle_info_page.dart';
 import '../features/circles/presentation/create_circle_page.dart';
+import '../features/profile/presentation/edit_profile_page.dart';
 import '../features/profile/presentation/settings_page.dart';
 
 /// Root widget: wires the controller layer, theme and navigation.
@@ -49,6 +50,12 @@ Route<dynamic>? onGenerateAppRoute(RouteSettings settings) {
     return MaterialPageRoute<void>(
       settings: settings,
       builder: (_) => const SettingsPage(),
+    );
+  }
+  if (name == AppRoutes.editProfile) {
+    return MaterialPageRoute<bool>(
+      settings: settings,
+      builder: (_) => const EditProfilePage(),
     );
   }
   // Before circleInfo: `/circles/new` matches `/circles/:id` too.
