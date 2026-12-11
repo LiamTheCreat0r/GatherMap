@@ -49,12 +49,7 @@ void main() {
   /// migrated to the events shape — data source + repository — as their UI is
   /// wired. `auth` owns the GoTrue session and has no table of its own to move
   /// behind a repository. Shrink this list; don't grow it otherwise.
-  const unmigratedFeatures = {
-    'auth',
-    'friends',
-    'invitations',
-    'profile',
-  };
+  const unmigratedFeatures = {'auth', 'invitations', 'profile'};
 
   test('presentation never imports Supabase or the data layer', () {
     final violations = <String>[];

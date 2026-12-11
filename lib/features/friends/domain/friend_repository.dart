@@ -28,4 +28,14 @@ abstract interface class FriendRepository {
 
   /// Deletes [friendshipId]: declines, cancels or unfriends.
   Future<void> remove(String friendshipId);
+
+  /// The people [userId] has blocked, most recent first.
+  Future<List<String>> fetchBlockedIds(String userId);
+
+  /// [from] blocks [target]. The database also deletes any request or
+  /// friendship between them; blocking someone already blocked is a no-op.
+  Future<void> block({required String from, required String target});
+
+  /// [from] unblocks [target]. Nothing between them is restored.
+  Future<void> unblock({required String from, required String target});
 }

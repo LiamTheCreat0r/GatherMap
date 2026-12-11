@@ -32,4 +32,13 @@ class SupabaseEventGuestRepository implements EventGuestRepository {
       ownerId: ownerId,
     );
   }
+
+  @override
+  Future<void> respond(String eventId, {required bool attending}) async {
+    try {
+      await _source.respond(eventId, attending: attending);
+    } on Object catch (error) {
+      throw _mapper.mapRsvpError(error);
+    }
+  }
 }

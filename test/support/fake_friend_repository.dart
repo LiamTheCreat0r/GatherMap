@@ -4,8 +4,9 @@ import 'package:gathermap/features/friends/domain/friend_repository.dart';
 import 'package:gathermap/features/friends/domain/friendship.dart';
 import 'package:gathermap/features/friends/domain/person.dart';
 
-/// An in-memory [FriendRepository]: a people directory plus a friend table,
-/// with the same rules the database enforces.
+/// An in-memory [FriendRepository]: a people directory, a friend table and a
+/// block table, with the same rules the database enforces (a block deletes
+/// the pair's row; a blocked person cannot send a request to their blocker).
 ///
 /// [failNext] makes the next write throw, and [searchGate] holds searches
 /// until it completes, so a test can look at the in-flight state.
@@ -13,11 +14,16 @@ class FakeFriendRepository implements FriendRepository {
   FakeFriendRepository({
     List<Person> people = const [],
     List<Friendship> friendships = const [],
+    List<(String, String)> blocks = const [],
   }) : people = [...people],
-       friendships = [...friendships];
+       friendships = [...friendships],
+       blocks = [...blocks];
 
   final List<Person> people;
   final List<Friendship> friendships;
+
+  /// `(blocker, blocked)` rows, most recent first.
+  final List<(String, String)> blocks;
 
   Object? failNext;
   Completer<void>? searchGate;
@@ -72,6 +78,11 @@ class FakeFriendRepository implements FriendRepository {
     required String to,
   }) async {
     _maybeFail();
+    if (blocks.contains((to, from))) {
+      throw const FriendshipException(
+        'Impossible d’envoyer une demande à cette personne.',
+      );
+    }
     final exists = friendships.any(
       (row) => row.involves(from) && row.involves(to),
     );
@@ -106,6 +117,28 @@ class FakeFriendRepository implements FriendRepository {
   Future<void> remove(String friendshipId) async {
     _maybeFail();
     friendships.removeWhere((row) => row.id == friendshipId);
+  }
+
+  @override
+  Future<List<String>> fetchBlockedIds(String userId) async => [
+    for (final (blocker, blocked) in blocks)
+      if (blocker == userId) blocked,
+  ];
+
+  @override
+  Future<void> block({required String from, required String target}) async {
+    _maybeFail();
+    if (blocks.contains((from, target))) return;
+    blocks.insert(0, (from, target));
+    friendships.removeWhere(
+      (row) => row.involves(from) && row.involves(target),
+    );
+  }
+
+  @override
+  Future<void> unblock({required String from, required String target}) async {
+    _maybeFail();
+    blocks.remove((from, target));
   }
 }
 

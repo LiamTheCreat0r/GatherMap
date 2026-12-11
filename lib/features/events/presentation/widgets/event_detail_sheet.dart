@@ -297,6 +297,22 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     await _save((events) => events.update(event.id, scheduledAt: scheduledAt));
   }
 
+  /// Saves the viewer's RSVP, explaining a refusal in a snack bar. Tapping
+  /// the answer already given does nothing.
+  Future<void> _respond(bool attending) async {
+    final viewerId = widget.currentUserId;
+    if (viewerId == null) return;
+    final guests = context.read<EventGuestController>();
+    if (guests.answerOf(viewerId) == attending) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failure = await guests.respond(
+      userId: viewerId,
+      attending: attending,
+    );
+    if (!mounted || failure == null) return;
+    messenger?.showSnackBar(SnackBar(content: Text(failure)));
+  }
+
   void _dismiss() {
     if (_isDismissing) return;
     _isDismissing = true;
@@ -323,6 +339,13 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     final isUpcoming = eventIsUpcoming(event.scheduledAt);
     final isOrganizer =
         widget.currentUserId != null && widget.currentUserId == event.ownerId;
+    // The organiser is always coming, so they have nothing to answer; nobody
+    // answers once the event has started.
+    final canAnswer =
+        widget.currentUserId != null &&
+        !isOrganizer &&
+        RsvpRules.isOpen(event.scheduledAt, DateTime.now());
+    final answer = guestController.answerOf(widget.currentUserId);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -398,10 +421,13 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                                   _RsvpButtons(
                                     attending: guestController.attending,
                                     declined: guestController.declined,
-                                    // The organiser is always coming, so
-                                    // they have nothing to answer.
-                                    onAttend: isOrganizer ? null : () {},
-                                    onDecline: isOrganizer ? null : () {},
+                                    answer: answer,
+                                    onAttend: canAnswer
+                                        ? () => _respond(true)
+                                        : null,
+                                    onDecline: canAnswer
+                                        ? () => _respond(false)
+                                        : null,
                                   ),
                                 ],
                               ),
@@ -695,19 +721,23 @@ class _StatusPill extends StatelessWidget {
 
 /// The two RSVP answers, each a button showing how many guests gave it.
 ///
-/// Tapping one is how the signed-in user answers; a `null` callback (the
-/// organiser's view) leaves the counts showing but not tappable. The
-/// callbacks are no-ops for now: the RSVP write is not wired yet.
+/// Tapping one is how the signed-in user answers; the one matching their
+/// [answer] is highlighted. A `null` callback (the organiser's view, a started
+/// event) leaves the counts showing but not tappable.
 class _RsvpButtons extends StatelessWidget {
   const _RsvpButtons({
     required this.attending,
     required this.declined,
+    required this.answer,
     required this.onAttend,
     required this.onDecline,
   });
 
   final int attending;
   final int declined;
+
+  /// The viewer's answer: `true` coming, `false` not, `null` none yet.
+  final bool? answer;
   final VoidCallback? onAttend;
   final VoidCallback? onDecline;
 
@@ -726,6 +756,7 @@ class _RsvpButtons extends StatelessWidget {
               count: attending,
               label: attending == 1 ? 'présent' : 'présents',
               color: colors.successColor,
+              selected: answer == true,
               onTap: onAttend,
             ),
           ),
@@ -737,6 +768,7 @@ class _RsvpButtons extends StatelessWidget {
               count: declined,
               label: declined == 1 ? 'absent' : 'absents',
               color: colors.dangerColor,
+              selected: answer == false,
               onTap: onDecline,
             ),
           ),
@@ -753,6 +785,7 @@ class _RsvpButton extends StatelessWidget {
     required this.count,
     required this.label,
     required this.color,
+    required this.selected,
     required this.onTap,
   });
 
@@ -760,6 +793,9 @@ class _RsvpButton extends StatelessWidget {
   final int count;
   final String label;
   final Color color;
+
+  /// Whether this is the viewer's answer.
+  final bool selected;
 
   /// `null` shows the count without the button look.
   final VoidCallback? onTap;
@@ -771,15 +807,18 @@ class _RsvpButton extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(999),
       side: BorderSide(
-        color: enabled ? color : color.withValues(alpha: 0.45),
-        width: enabled ? 1.5 : 1,
+        color: enabled || selected ? color : color.withValues(alpha: 0.45),
+        width: selected ? 2.5 : (enabled ? 1.5 : 1),
       ),
     );
 
     return Semantics(
       button: enabled,
+      selected: selected,
       child: Material(
-        color: color.withValues(alpha: enabled ? 0.16 : 0.08),
+        color: color.withValues(
+          alpha: selected ? 0.32 : (enabled ? 0.16 : 0.08),
+        ),
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(

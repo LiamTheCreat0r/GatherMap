@@ -3,14 +3,15 @@ import 'package:provider/provider.dart';
 
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_themes.dart';
+import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../models/profile.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../friends/presentation/widgets/friend_search_section.dart';
 import 'profile_controller.dart';
 
-/// The Account tab: who is signed in, the light/dark switch, and the people
-/// search. Everything else lives behind the gear, on the settings page.
+/// The Account tab: who is signed in (with the way to edit the profile), the
+/// light/dark switch, and the people search. Everything else lives behind the gear, on the settings page.
 class AccountPage extends StatelessWidget {
   const AccountPage({
     super.key,
@@ -35,6 +36,18 @@ class AccountPage extends StatelessWidget {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               children: [
                 const _ProfileHeader(),
+                const SizedBox(height: 16),
+                AppSecondaryButton(
+                  key: const ValueKey('account-edit-profile'),
+                  label: 'Modifier le profil',
+                  leading: Icon(
+                    Icons.edit_outlined,
+                    size: 20,
+                    color: colors.primaryTextColor,
+                  ),
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.editProfile),
+                ),
                 const SizedBox(height: 24),
                 const _DarkModeTile(),
                 const SizedBox(height: 28),

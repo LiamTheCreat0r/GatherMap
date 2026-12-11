@@ -36,13 +36,22 @@ EventGuestBook _book() => EventGuestBook(
   ],
 );
 
-/// Repository returning a fixed guest book, with an optional error.
+/// Repository returning a guest book, with optional errors. A successful
+/// [respond] records the answer of [viewer] in the book it serves next.
 class _FakeGuestRepository implements EventGuestRepository {
-  _FakeGuestRepository({this.book, this.error});
+  _FakeGuestRepository({this.book, this.error, this.respondError});
 
-  final EventGuestBook? book;
+  EventGuestBook? book;
   final Object? error;
+  Object? respondError;
   final List<String> requestedEventIds = [];
+  final List<(String, bool)> answers = [];
+
+  /// Who [respond] answers for.
+  String viewer = 'inès';
+
+  /// Completes the pending [respond] when set; see the optimistic test.
+  Completer<void>? respondGate;
 
   @override
   Future<EventGuestBook> fetchForEvent(
@@ -52,6 +61,27 @@ class _FakeGuestRepository implements EventGuestRepository {
     requestedEventIds.add(eventId);
     if (error != null) throw error!;
     return book ?? const EventGuestBook();
+  }
+
+  @override
+  Future<void> respond(String eventId, {required bool attending}) async {
+    answers.add((eventId, attending));
+    await respondGate?.future;
+    if (respondError != null) throw respondError!;
+    final current = book ?? const EventGuestBook();
+    final known = current.guests.any((guest) => guest.person.id == viewer);
+    book = known
+        ? current.withAnswer(viewer, attending)
+        : EventGuestBook(
+            organizer: current.organizer,
+            guests: [
+              ...current.guests,
+              EventGuest(
+                person: _person(viewer, id: viewer),
+                accepted: attending,
+              ),
+            ],
+          );
   }
 }
 
@@ -68,6 +98,9 @@ class _DeferredGuestRepository implements EventGuestRepository {
     pending[eventId] = completer;
     return completer.future;
   }
+
+  @override
+  Future<void> respond(String eventId, {required bool attending}) async {}
 }
 
 void main() {
@@ -170,5 +203,90 @@ void main() {
     expect(controller.eventId, isNull);
     expect(controller.guests, isEmpty);
     expect(controller.attending, 0);
+  });
+
+  group('respond', () {
+    test('shows the answer at once, then saves and reloads it', () async {
+      final repository = _FakeGuestRepository(book: _book())
+        ..respondGate = Completer<void>();
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+      await controller.loadFor(_event());
+      expect(controller.answerOf('inès'), isNull);
+
+      final pending = controller.respond(userId: 'inès', attending: true);
+
+      expect(controller.isResponding, isTrue);
+      expect(controller.answerOf('inès'), isTrue);
+      expect(controller.attending, 4);
+
+      repository.respondGate!.complete();
+      expect(await pending, isNull);
+
+      expect(controller.isResponding, isFalse);
+      expect(repository.answers, [('evt-1', true)]);
+      expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
+      expect(controller.answerOf('inès'), isTrue);
+      expect(controller.status, ControllerStatus.ready);
+    });
+
+    test('a refusal rolls back and returns its message', () async {
+      final repository = _FakeGuestRepository(
+        book: _book(),
+        respondError: const RsvpException(RsvpErrorKind.started),
+      );
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+      await controller.loadFor(_event());
+
+      final failure = await controller.respond(userId: 'léa', attending: false);
+
+      expect(failure, 'L’événement a commencé : les réponses sont closes.');
+      expect(controller.answerOf('léa'), isTrue);
+      expect(controller.attending, 3);
+      // The guest list stays on screen.
+      expect(controller.hasError, isFalse);
+    });
+
+    test('a circle member joins the guest list with their answer', () async {
+      final repository = _FakeGuestRepository(book: _book())..viewer = 'zoe';
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+      await controller.loadFor(_event());
+      expect(controller.guests.map((g) => g.person.id), isNot(contains('zoe')));
+
+      await controller.respond(userId: 'zoe', attending: true);
+
+      expect(controller.answerOf('zoe'), isTrue);
+      expect(controller.attending, 4);
+    });
+
+    test('does nothing before an event is loaded', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+
+      expect(await controller.respond(userId: 'inès', attending: true), isNull);
+      expect(repository.answers, isEmpty);
+    });
+
+    test('a load in flight cannot bring the old answer back', () async {
+      final deferred = _DeferredGuestRepository();
+      final controller = EventGuestController(deferred);
+      addTearDown(controller.dispose);
+
+      final firstLoad = controller.loadFor(_event());
+      final answering = controller.respond(userId: 'léa', attending: true);
+      // The first load lands after the answer was sent: it is ignored.
+      deferred.pending['evt-1']!.complete(_book().withAnswer('léa', false));
+      await firstLoad;
+      expect(controller.answerOf('léa'), isNot(isFalse));
+
+      // The reload after the answer is the one that counts.
+      await Future<void>.delayed(Duration.zero);
+      deferred.pending['evt-1']!.complete(_book());
+      await answering;
+      expect(controller.answerOf('léa'), isTrue);
+    });
   });
 }

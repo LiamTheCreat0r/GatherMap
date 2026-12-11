@@ -11,14 +11,16 @@ import '../../domain/friendship.dart';
 import '../../domain/person.dart';
 import '../friend_controller.dart';
 import 'friend_action_button.dart';
+import 'person_menu_button.dart';
 import 'person_tile.dart';
 
 /// Search people and add them as friends; below it, the requests waiting for
-/// an answer.
+/// an answer, the friends (each with a menu to remove or block them) and the
+/// people blocked.
 ///
 /// Typing waits [debounce] before searching, so a word costs one query rather
-/// than one per letter. While a query is active its results replace the
-/// request list.
+/// than one per letter. While a query is active its results replace those
+/// lists.
 class FriendSearchSection extends StatefulWidget {
   const FriendSearchSection({super.key, required this.debounce});
 
@@ -86,8 +88,11 @@ class _FriendSearchSectionState extends State<FriendSearchSection> {
         const SizedBox(height: 8),
         if (friends.hasQuery)
           _Results(friends: friends)
-        else
+        else ...[
           _Requests(friends: friends),
+          _Friends(friends: friends),
+          _Blocked(friends: friends),
+        ],
       ],
     );
   }
@@ -172,7 +177,18 @@ class _Results extends StatelessWidget {
     return Column(
       children: [
         for (final person in results)
-          PersonTile(person: person, trailing: _actionFor(person)),
+          PersonTile(
+            person: person,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _actionFor(person),
+                // A blocked person's only action is « Débloquer ».
+                if (!friends.hasBlocked(person.id))
+                  PersonMenuButton(person: person),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -191,6 +207,7 @@ class _Results extends StatelessWidget {
         final received = row();
         if (received != null) friends.accept(received);
       },
+      onUnblock: () => friends.unblock(person),
     );
   }
 }
@@ -237,6 +254,74 @@ class _Requests extends StatelessWidget {
                       : () => friends.accept(request.friendship),
                 ),
               ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The accepted friends, each with the menu to remove or block them.
+class _Friends extends StatelessWidget {
+  const _Friends({required this.friends});
+
+  final FriendController friends;
+
+  @override
+  Widget build(BuildContext context) {
+    final people = friends.friends;
+    if (people.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        SectionTitle(
+          label: 'MES AMIS (${people.length})',
+          textStyles: context.textStyles,
+          colors: context.colors,
+        ),
+        const SizedBox(height: 4),
+        for (final person in people)
+          PersonTile(
+            person: person,
+            trailing: PersonMenuButton(person: person),
+          ),
+      ],
+    );
+  }
+}
+
+/// The people blocked, each with « Débloquer ».
+class _Blocked extends StatelessWidget {
+  const _Blocked({required this.friends});
+
+  final FriendController friends;
+
+  @override
+  Widget build(BuildContext context) {
+    final people = friends.blockedPeople;
+    if (people.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        SectionTitle(
+          label: 'BLOQUÉS (${people.length})',
+          textStyles: context.textStyles,
+          colors: context.colors,
+        ),
+        const SizedBox(height: 4),
+        for (final person in people)
+          PersonTile(
+            person: person,
+            trailing: CompactOutlinedButton(
+              label: 'Débloquer',
+              icon: Icons.block,
+              onPressed: friends.isBusy(person.id)
+                  ? null
+                  : () => friends.unblock(person),
             ),
           ),
       ],

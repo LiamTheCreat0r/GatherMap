@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_date_field.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/page_header.dart';
@@ -71,15 +72,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Future<void> _pickBirthdate() async {
-    FocusScope.of(context).unfocus();
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _birthdate ?? DateTime(now.year - 20, now.month, now.day),
-      firstDate: DateTime(now.year - 100),
-      lastDate: now,
-      helpText: 'Date de naissance',
-    );
+    final picked = await pickBirthdate(context, initial: _birthdate);
     if (!mounted || picked == null) return;
     setState(() {
       _birthdate = picked;
@@ -266,7 +259,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               enabled: !_busy,
             ),
             const SizedBox(height: 16),
-            _DateField(
+            AppDateField(
+              label: 'Date de naissance',
               value: _birthdate,
               enabled: !_busy,
               onTap: _pickBirthdate,
@@ -351,73 +345,4 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       ),
     );
   }
-}
-
-/// Tappable field that opens the date picker, styled like [AppTextField].
-///
-/// A form field would validate an empty string; a birth date is picked, not
-/// typed, so the value is checked by the step itself.
-class _DateField extends StatelessWidget {
-  const _DateField({
-    required this.value,
-    required this.onTap,
-    required this.enabled,
-  });
-
-  final DateTime? value;
-  final VoidCallback onTap;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textStyles = context.textStyles;
-    final filled = value != null;
-
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(12),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: 'Date de naissance',
-          filled: true,
-          fillColor: colors.cardColor,
-          labelStyle: textStyles.bodyTextStyle.copyWith(
-            color: colors.secondaryTextColor,
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 16,
-          ),
-          border: _border(colors.borderColor),
-          enabledBorder: _border(colors.borderColor),
-          suffixIcon: Icon(
-            Icons.calendar_today_outlined,
-            size: 20,
-            color: colors.secondaryTextColor,
-          ),
-        ),
-        child: Text(
-          filled ? _formatDate(value) : 'Choisir une date',
-          style: textStyles.bodyTextStyle.copyWith(
-            color: filled ? colors.primaryTextColor : colors.secondaryTextColor,
-          ),
-        ),
-      ),
-    );
-  }
-
-  static OutlineInputBorder _border(Color color) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
-    borderSide: BorderSide(color: color),
-  );
-}
-
-/// `dd/mm/yyyy`, spelled out rather than pulled from `intl` so the app does not
-/// need the French locale data loaded.
-String _formatDate(DateTime? date) {
-  if (date == null) return '—';
-  final day = date.day.toString().padLeft(2, '0');
-  final month = date.month.toString().padLeft(2, '0');
-  return '$day/$month/${date.year}';
 }

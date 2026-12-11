@@ -17,6 +17,9 @@ class AppRoutes {
   static const String eventDetail = '/events/:id';
   static const String settings = '/settings';
 
+  /// The profile editor opened from the account page.
+  static const String editProfile = '/profile/edit';
+
   /// A conversation of the Messages list; pushed with its `ChatSummary` as
   /// the route arguments.
   static const String conversation = '/chats/:id';
@@ -46,6 +49,7 @@ class AppRoutes {
   static const List<String> hiddenNavRoutes = [
     eventDetail,
     settings,
+    editProfile,
     conversation,
     createCircle,
     circleInfo,

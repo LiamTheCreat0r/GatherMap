@@ -13,4 +13,11 @@ abstract interface class EventGuestRepository {
     String eventId, {
     required String ownerId,
   });
+
+  /// Records the signed-in user's answer to [eventId]: [attending] `true` for
+  /// « Je viens », `false` for « Absent ». Creates their invitation when they
+  /// see the event through a circle and have none yet.
+  ///
+  /// Throws [RsvpException] when the database refuses the answer.
+  Future<void> respond(String eventId, {required bool attending});
 }

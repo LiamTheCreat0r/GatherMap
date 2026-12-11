@@ -422,4 +422,70 @@ void main() {
       expect(authErrorMessage(''), isEmpty);
     });
   });
+
+  group('deleteAccount', () {
+    /// Signs in through the token endpoint, then answers the deletion with
+    /// [rpc] and the logout with [logout].
+    Future<(AuthController, List<String>)> signedIn({
+      required http.Response Function() rpc,
+      http.Response Function()? logout,
+    }) async {
+      final paths = <String>[];
+      final controller = await authController((request) async {
+        paths.add('${request.method} ${request.url.path}');
+        return switch (request.url.path) {
+          '/auth/v1/token' => jsonResponse(sessionJson()),
+          '/rest/v1/rpc/delete_own_account' => rpc(),
+          '/auth/v1/logout' =>
+            logout?.call() ??
+                authErrorResponse(404, 'user_not_found', 'User not found'),
+          _ => throw StateError('unexpected ${request.url}'),
+        };
+      });
+      await controller.signIn(
+        email: 'camille@example.com',
+        password: 'secret123',
+      );
+      await pumpEventQueue();
+      expect(controller.isSignedIn, isTrue);
+      paths.clear();
+      return (controller, paths);
+    }
+
+    test('deletes through the database function, then signs out', () async {
+      final (controller, paths) = await signedIn(
+        rpc: () => http.Response('', 204),
+      );
+
+      final deleted = await controller.deleteAccount();
+      await pumpEventQueue();
+
+      expect(deleted, isTrue);
+      expect(paths, [
+        'POST /rest/v1/rpc/delete_own_account',
+        'POST /auth/v1/logout',
+      ]);
+      // The logout of a deleted user is refused; the session goes anyway.
+      expect(controller.isSignedIn, isFalse);
+      expect(controller.hasError, isFalse);
+    });
+
+    test('a refused deletion keeps the session and reports why', () async {
+      final (controller, paths) = await signedIn(
+        rpc: () => jsonResponse({
+          'code': '42501',
+          'message': 'permission denied for function delete_own_account',
+          'details': null,
+          'hint': null,
+        }, 403),
+      );
+
+      final deleted = await controller.deleteAccount();
+
+      expect(deleted, isFalse);
+      expect(paths, ['POST /rest/v1/rpc/delete_own_account']);
+      expect(controller.isSignedIn, isTrue);
+      expect(controller.error, contains('42501'));
+    });
+  });
 }

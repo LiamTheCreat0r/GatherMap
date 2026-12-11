@@ -1,3 +1,5 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../../models/event_invitation.dart' as invitation;
 import '../../../../models/profile.dart' as row;
 import '../domain/event_guest.dart';
@@ -56,5 +58,26 @@ class EventGuestMapper {
           EventGuest(person: personFor(entry.userId), accepted: entry.accepted),
       ],
     );
+  }
+
+  /// Turns a `respond_to_event` refusal (P0001 with a key, see
+  /// `supabase/migrations/20261211120000_event_rsvp.sql`) into an
+  /// [RsvpException]. Anything else is returned unchanged.
+  Object mapRsvpError(Object error) {
+    if (error is! PostgrestApiException) return error;
+    if (error.errorCode == '42501') {
+      return const RsvpException(RsvpErrorKind.notInvited);
+    }
+    if (error.errorCode != 'P0001') return error;
+
+    final kind = switch (error.message) {
+      'rsvp_not_signed_in' => RsvpErrorKind.notSignedIn,
+      'rsvp_event_missing' => RsvpErrorKind.eventMissing,
+      'rsvp_organizer' => RsvpErrorKind.organizer,
+      'rsvp_not_invited' => RsvpErrorKind.notInvited,
+      'rsvp_event_started' => RsvpErrorKind.started,
+      _ => null,
+    };
+    return kind == null ? error : RsvpException(kind);
   }
 }

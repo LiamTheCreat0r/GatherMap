@@ -19,6 +19,9 @@ class _NoGuests implements EventGuestRepository {
     String eventId, {
     required String ownerId,
   }) async => const EventGuestBook();
+
+  @override
+  Future<void> respond(String eventId, {required bool attending}) async {}
 }
 
 /// Two days ago: long gone from the Messages list.
