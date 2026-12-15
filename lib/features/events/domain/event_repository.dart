@@ -89,6 +89,9 @@ abstract interface class EventRepository {
   /// Deletes the event with [id].
   Future<void> delete(String id);
 
-  /// Follows the whole event table over realtime, newest first.
-  Stream<List<Event>> watch();
+  /// Emits a bare signal whenever the events the user sees may have changed:
+  /// an event edited or deleted, an invitation, a circle share or a circle
+  /// membership added or removed. Listeners reload through [fetch]; the
+  /// realtime channel closes when the subscription is cancelled.
+  Stream<void> watchChanges();
 }

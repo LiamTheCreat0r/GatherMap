@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -95,6 +97,16 @@ class _FakeGuestRepository implements EventGuestRepository {
       ],
     );
   }
+
+  /// Realtime signals per event id; `hasListener` tells whether the
+  /// controller follows that event.
+  final Map<String, StreamController<void>> changes = {};
+
+  StreamController<void> changesFor(String eventId) =>
+      changes.putIfAbsent(eventId, StreamController<void>.broadcast);
+
+  @override
+  Stream<void> watchChanges(String eventId) => changesFor(eventId).stream;
 }
 
 /// Whether the RSVP button under [key] can be tapped.

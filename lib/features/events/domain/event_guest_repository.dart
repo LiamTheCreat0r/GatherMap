@@ -25,4 +25,10 @@ abstract interface class EventGuestRepository {
   ///
   /// The database only lets the event's organiser delete someone else's row.
   Future<void> removeGuest(String eventId, String userId);
+
+  /// Emits a bare signal whenever [eventId]'s guest book may have changed (an
+  /// invitation added, answered or removed). Listeners reload through
+  /// [fetchForEvent]; the realtime channel closes when the subscription is
+  /// cancelled.
+  Stream<void> watchChanges(String eventId);
 }

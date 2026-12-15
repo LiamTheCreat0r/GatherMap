@@ -113,6 +113,9 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   /// Guards against closing more than once after a downward drag.
   bool _isDismissing = false;
 
+  /// The shared guest controller, read once in [initState].
+  late final EventGuestController _guests;
+
   @override
   void initState() {
     super.initState();
@@ -123,16 +126,21 @@ class _EventDetailSheetState extends State<EventDetailSheet>
       value: _compactSize,
       duration: const Duration(milliseconds: 260),
     );
+    // Kept so `dispose` can stop following the guest list without looking the
+    // controller up from a deactivated context.
+    _guests = context.read<EventGuestController>();
     // Deferred so the controller's loading notification lands after this build
-    // rather than during it.
+    // rather than during it. Loading also follows the guest list over
+    // realtime until the sheet closes.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<EventGuestController>().loadFor(widget.event);
+      _guests.loadFor(widget.event);
     });
   }
 
   @override
   void dispose() {
+    _guests.stopFollowing();
     _sheetAnimation.dispose();
     _contentController.dispose();
     super.dispose();

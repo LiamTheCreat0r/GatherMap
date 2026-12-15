@@ -72,7 +72,7 @@ class _InMemoryEventRepository implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<List<Event>> watch() => const Stream.empty();
+  Stream<void> watchChanges() => const Stream.empty();
 }
 
 /// No guests, so the detail sheet opened by the list never reaches Supabase.
@@ -88,6 +88,9 @@ class _EmptyGuestRepository implements EventGuestRepository {
 
   @override
   Future<void> removeGuest(String eventId, String userId) async {}
+
+  @override
+  Stream<void> watchChanges(String eventId) => const Stream.empty();
 }
 
 Event _event(String name, DateTime scheduledAt) => Event(

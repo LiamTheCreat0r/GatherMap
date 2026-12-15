@@ -119,4 +119,7 @@ class SupabaseFriendRepository implements FriendRepository {
   @override
   Future<void> unblock({required String from, required String target}) =>
       _source.deleteBlock(blockerId: from, blockedId: target);
+
+  @override
+  Stream<void> watchChanges() => _source.watchChanges();
 }

@@ -38,4 +38,10 @@ abstract interface class FriendRepository {
 
   /// [from] unblocks [target]. Nothing between them is restored.
   Future<void> unblock({required String from, required String target});
+
+  /// Emits a bare signal whenever the user's friendships or blocks may have
+  /// changed (a request sent, accepted, declined or cancelled, an unfriend, a
+  /// block). Listeners reload; the realtime channel closes when the
+  /// subscription is cancelled.
+  Stream<void> watchChanges();
 }

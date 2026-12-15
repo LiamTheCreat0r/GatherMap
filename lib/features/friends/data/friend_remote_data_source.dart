@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../data/supabase/realtime_signals.dart';
 import '../../../data/supabase/supabase_service.dart';
 import '../../../models/blocked_user.dart' as blocked;
 import '../../../models/friend.dart' as friend;
@@ -118,4 +119,21 @@ class FriendRemoteDataSource {
         .eq(blocked.BlockedUser.c_blockerId, blockerId)
         .eq(blocked.BlockedUser.c_blockedId, blockedId);
   }
+
+  /// A signal for every change to the friend graph or the blocks.
+  ///
+  /// Row-level security already limits insertions and updates to the user's
+  /// own rows; deletions reach everyone, so a signal may be about somebody
+  /// else and the listener simply reloads.
+  Stream<void> watchChanges() => realtimeSignals(
+    () => client,
+    name: 'friends',
+    changes: [
+      for (final table in [
+        friend.Friend.table_name,
+        blocked.BlockedUser.table_name,
+      ])
+        (table: table, event: PostgresChangeEvent.all, filter: null),
+    ],
+  );
 }

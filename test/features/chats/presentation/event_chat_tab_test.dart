@@ -25,6 +25,9 @@ class _NoGuests implements EventGuestRepository {
 
   @override
   Future<void> removeGuest(String eventId, String userId) async {}
+
+  @override
+  Stream<void> watchChanges(String eventId) => const Stream.empty();
 }
 
 /// Two days ago: long gone from the Messages list.

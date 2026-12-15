@@ -5,6 +5,7 @@ import '../../../core/theme/custom_colors.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../events/domain/event.dart';
+import '../../events/presentation/event_controller.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
 import '../../invitations/presentation/event_invite_page.dart';
@@ -20,6 +21,10 @@ import 'widgets/map_widget.dart';
 /// A [focusRequest] (an event tapped in the Events tab) opens that event's
 /// sheet exactly like a pin tap, and the map moves its camera onto the pin.
 /// A newly created event is opened the same way.
+///
+/// The open sheet closes, with a snack bar, when a reload of [EventController]
+/// no longer finds its event: the organiser deleted it, or the user lost
+/// access (uninvited, or out of the circle it was shared with).
 class MapPage extends StatefulWidget {
   const MapPage({
     super.key,
@@ -63,11 +68,36 @@ class _MapPageState extends State<MapPage> {
   /// one just created here.
   MapFocusRequest? _focus;
 
+  /// Read once so [dispose] can stop listening without a lookup.
+  late final EventController _events;
+
   @override
   void initState() {
     super.initState();
     _focus = widget.focusRequest;
     _selectedEvent = _focus?.event;
+    _events = context.read<EventController>()..addListener(_closeVanishedEvent);
+  }
+
+  @override
+  void dispose() {
+    _events.removeListener(_closeVanishedEvent);
+    super.dispose();
+  }
+
+  /// Closes the sheet when its event is no longer among the loaded ones.
+  ///
+  /// Only a finished full load counts: before the first one (or while one
+  /// runs) a missing event may just not be there yet.
+  void _closeVanishedEvent() {
+    final selected = _selectedEvent;
+    if (selected == null || !mounted) return;
+    if (!_events.hasLoaded || _events.isLoading) return;
+    if (_events.events.any((event) => event.id == selected.id)) return;
+    setState(() => _selectedEvent = null);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('Cet événement n’est plus disponible.')),
+    );
   }
 
   @override

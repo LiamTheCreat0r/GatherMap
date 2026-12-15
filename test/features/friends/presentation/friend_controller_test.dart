@@ -9,7 +9,7 @@ import '../../../support/fake_friend_repository.dart';
 
 /// A controller signed in as [me], with its first load finished.
 Future<FriendController> signedIn(FakeFriendRepository repository) async {
-  final controller = FriendController(repository);
+  final controller = FriendController(repository, refreshDelay: Duration.zero);
   addTearDown(controller.dispose);
   controller.syncSession(me.id);
   // syncSession starts the load from a microtask.
@@ -387,6 +387,100 @@ void main() {
         'Impossible d’envoyer une demande à cette personne.',
       );
       expect(controller.relationTo('lea'), FriendRelation.none);
+    });
+  });
+
+  group('realtime', () {
+    const incoming = Friendship(
+      id: 'f-1',
+      requesterId: 'lea',
+      addresseeId: 'me',
+      status: FriendshipStatus.pending,
+    );
+
+    test('a request received elsewhere shows up', () async {
+      final repository = FakeFriendRepository(people: [lea]);
+      final controller = await signedIn(repository);
+      expect(repository.changes.hasListener, isTrue);
+      expect(controller.incomingRequests, isEmpty);
+
+      repository.friendships.add(incoming);
+      repository.changes.add(null);
+      await pumpEventQueue();
+
+      expect(controller.incomingRequests.single.from, lea);
+    });
+
+    test('my request accepted elsewhere becomes a friendship', () async {
+      final repository = FakeFriendRepository(
+        people: [hugo],
+        friendships: const [
+          Friendship(
+            id: 'f-2',
+            requesterId: 'me',
+            addresseeId: 'hugo',
+            status: FriendshipStatus.pending,
+          ),
+        ],
+      );
+      final controller = await signedIn(repository);
+      expect(controller.relationTo('hugo'), FriendRelation.requestSent);
+
+      repository.friendships[0] = repository.friendships[0].copyWith(
+        status: FriendshipStatus.accepted,
+      );
+      repository.changes.add(null);
+      await pumpEventQueue();
+
+      expect(controller.relationTo('hugo'), FriendRelation.friends);
+      expect(controller.friends, [hugo]);
+    });
+
+    test('a background reload keeps an error on screen', () async {
+      final repository = FakeFriendRepository(people: [lea]);
+      final controller = await signedIn(repository);
+      repository.failNext = const FriendshipException('Refusé.');
+      await controller.sendRequest(lea);
+      expect(controller.error, 'Refusé.');
+
+      repository.friendships.add(incoming);
+      repository.changes.add(null);
+      await pumpEventQueue();
+
+      expect(controller.incomingRequests, hasLength(1));
+      expect(controller.error, 'Refusé.');
+    });
+
+    test('a reload overtaken by a write does not undo it', () async {
+      final repository = FakeFriendRepository(people: [lea]);
+      final controller = await signedIn(repository);
+
+      // The reload reads the table before the request is sent...
+      final gate = repository.fetchGate = Completer<void>();
+      repository.changes.add(null);
+      await pumpEventQueue();
+      repository.fetchGate = null;
+      await controller.sendRequest(lea);
+      expect(controller.relationTo('lea'), FriendRelation.requestSent);
+
+      // ...and lands after it: dropped.
+      gate.complete();
+      await pumpEventQueue();
+      expect(controller.relationTo('lea'), FriendRelation.requestSent);
+    });
+
+    test('a sign-out stops following changes', () async {
+      final repository = FakeFriendRepository(people: [lea]);
+      final controller = await signedIn(repository);
+      final loads = repository.fetchCount;
+
+      controller.syncSession(null);
+      await pumpEventQueue();
+      expect(repository.changes.hasListener, isFalse);
+
+      repository.changes.add(null);
+      await pumpEventQueue();
+      expect(repository.fetchCount, loads);
     });
   });
 }

@@ -1,7 +1,11 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../data/supabase/realtime_signals.dart';
 import '../../../../data/supabase/supabase_service.dart';
+import '../../../../models/circle_member.dart' as member;
 import '../../../../models/event.dart' as row;
+import '../../../../models/event_circle.dart' as shared;
+import '../../../../models/event_invitation.dart' as invitation;
 import '../../../../models/supadart_header.dart';
 import '../domain/event_repository.dart';
 
@@ -75,14 +79,24 @@ class EventRemoteDataSource {
     await client.event.delete().eq(row.Event.c_id, id);
   }
 
-  /// Realtime stream of the whole table, newest first.
+  /// A signal for every change that can alter which events the user sees or
+  /// what they show.
   ///
-  /// Emits raw row maps so the repository can convert them.
-  Stream<List<Map<String, dynamic>>> watchRows() {
-    return client.event
-        .stream(primaryKey: [row.Event.c_id])
-        .order(row.Event.c_scheduledAt, ascending: false);
-  }
+  /// Being invited or added to a circle leaves the `event` row untouched, so
+  /// the invitation, circle-share and membership tables are followed too.
+  Stream<void> watchChanges() => realtimeSignals(
+    () => client,
+    name: 'events',
+    changes: [
+      for (final table in [
+        row.Event.table_name,
+        invitation.EventInvitation.table_name,
+        shared.EventCircle.table_name,
+        member.CircleMember.table_name,
+      ])
+        (table: table, event: PostgresChangeEvent.all, filter: null),
+    ],
+  );
 
   /// Current instant in the UTC form PostgREST expects for comparisons.
   static String _nowUtc() => DateTime.now().toUtc().toIso8601String();

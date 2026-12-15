@@ -34,7 +34,7 @@ class _UntouchableEventRepository implements EventRepository {
   Future<void> delete(String id) async => _untouchable();
 
   @override
-  Stream<List<Event>> watch() => _untouchable();
+  Stream<void> watchChanges() => _untouchable();
 }
 
 /// Building the provider graph must not touch `Supabase.instance`: the service

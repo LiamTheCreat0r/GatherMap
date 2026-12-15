@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:gathermap/features/chats/presentation/chat_page.dart';
 import 'package:gathermap/features/profile/presentation/account_page.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/routing/app_routes.dart';
+import '../../features/chats/presentation/chat_list_controller.dart';
 import '../../features/events/domain/event.dart';
+import '../../features/events/presentation/event_controller.dart';
+import '../../features/events/presentation/event_guest_controller.dart';
 import '../../features/events/presentation/events_list.dart';
+import '../../features/friends/presentation/friend_controller.dart';
 import '../../features/map/presentation/map_focus.dart';
 import '../../features/map/presentation/map_page.dart';
 import 'navbar.dart';
@@ -29,6 +36,10 @@ import 'navbar.dart';
 /// [AppRoutes.hiddenNavRoutes] — currently the event detail screen. Because
 /// visibility is driven by [CurrentRoute], any detail screen that pushes a
 /// named route automatically hides the bar with no extra wiring.
+///
+/// The shell only exists while someone is signed in, so it is also where the
+/// app reloads the live data when it comes back to the foreground: the
+/// realtime connection may have dropped in the background and missed changes.
 class NavBarShell extends StatefulWidget {
   const NavBarShell({super.key});
 
@@ -47,6 +58,30 @@ class _NavBarShellState extends State<NavBarShell> {
 
   /// Latest event opened from the Events tab, handed to the Map tab.
   MapFocusRequest? _mapFocus;
+
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _reloadLiveData);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// Reloads what realtime keeps up to date: the events, the open guest list,
+  /// the friend graph and the conversations.
+  void _reloadLiveData() {
+    if (!mounted) return;
+    unawaited(context.read<EventController>().refresh());
+    unawaited(context.read<EventGuestController>().refresh());
+    unawaited(context.read<FriendController>().load());
+    unawaited(context.read<ChatListController>().load());
+  }
 
   /// Switches to the Map tab and opens [event] there as if its pin had been
   /// tapped, with the camera moved onto it.

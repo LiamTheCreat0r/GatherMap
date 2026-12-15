@@ -1,4 +1,3 @@
-import '../../../../models/event.dart' as row;
 import '../domain/event.dart';
 import '../domain/event_repository.dart';
 import 'event_mapper.dart';
@@ -44,11 +43,5 @@ class SupabaseEventRepository implements EventRepository {
   Future<void> delete(String id) => _source.deleteRow(id);
 
   @override
-  Stream<List<Event>> watch() {
-    return _source.watchRows().map(
-      (rows) => [
-        for (final json in rows) _mapper.toEntity(row.Event.fromJson(json)),
-      ],
-    );
-  }
+  Stream<void> watchChanges() => _source.watchChanges();
 }

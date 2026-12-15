@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../data/supabase/realtime_signals.dart';
 import '../../../data/supabase/supabase_service.dart';
 import '../../../models/profile.dart' as row;
 import '../../../models/supadart_header.dart';
@@ -75,42 +74,30 @@ class ChatRemoteDataSource {
   /// One realtime channel listening to every change the Messages list
   /// depends on. Each event is forwarded as a bare signal; the channel is
   /// removed when the subscription is cancelled.
-  Stream<void> watchChanges() {
-    RealtimeChannel? channel;
-    final subscriptions = <StreamSubscription<Object?>>[];
-    late final StreamController<void> controller;
-
-    controller = StreamController<void>(
-      onListen: () {
-        final opened = client.channel(
-          'chat-list-${DateTime.now().microsecondsSinceEpoch}',
-        );
-        channel = opened;
-        for (final (table, event) in const [
-          (ChatColumns.messageTable, PostgresChangeEvent.insert),
-          (ChatColumns.chatTable, PostgresChangeEvent.all),
-          (ChatColumns.circleMemberTable, PostgresChangeEvent.all),
-          (ChatColumns.circleTable, PostgresChangeEvent.update),
-        ]) {
-          subscriptions.add(
-            opened
-                .onPostgresChanges(event: event, schema: 'public', table: table)
-                .listen(
-                  (_) => controller.add(null),
-                  onError: controller.addError,
-                ),
-          );
-        }
-        opened.subscribe();
-      },
-      onCancel: () async {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
-        }
-        final opened = channel;
-        if (opened != null) await client.removeChannel(opened);
-      },
-    );
-    return controller.stream;
-  }
+  Stream<void> watchChanges() => realtimeSignals(
+    () => client,
+    name: 'chat-list',
+    changes: const [
+      (
+        table: ChatColumns.messageTable,
+        event: PostgresChangeEvent.insert,
+        filter: null,
+      ),
+      (
+        table: ChatColumns.chatTable,
+        event: PostgresChangeEvent.all,
+        filter: null,
+      ),
+      (
+        table: ChatColumns.circleMemberTable,
+        event: PostgresChangeEvent.all,
+        filter: null,
+      ),
+      (
+        table: ChatColumns.circleTable,
+        event: PostgresChangeEvent.update,
+        filter: null,
+      ),
+    ],
+  );
 }

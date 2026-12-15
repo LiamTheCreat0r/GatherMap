@@ -62,7 +62,7 @@ class _EventRepository implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<List<Event>> watch() => const Stream.empty();
+  Stream<void> watchChanges() => const Stream.empty();
 }
 
 Event _event(String id, {String? name}) => Event(

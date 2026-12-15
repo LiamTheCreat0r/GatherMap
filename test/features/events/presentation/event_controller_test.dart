@@ -40,9 +40,12 @@ class _FakeEventRepository implements EventRepository {
   }
 
   @override
-  Future<List<Event>> fetch({EventScope scope = EventScope.all}) {
+  Future<List<Event>> fetch({EventScope scope = EventScope.all}) async {
+    fetchCount++;
     lastScope = scope;
-    return _guard(() => events);
+    final snapshot = [...events];
+    await fetchGate?.future;
+    return _guard(() => snapshot);
   }
 
   @override
@@ -88,8 +91,16 @@ class _FakeEventRepository implements EventRepository {
   @override
   Future<void> delete(String id) => _guard(() => deletedId = id);
 
+  /// Fires a realtime signal; `changes.hasListener` tells whether the
+  /// controller follows.
+  final StreamController<void> changes = StreamController<void>.broadcast();
+  int fetchCount = 0;
+
+  /// Holds [fetch] until completed, to test a reload overtaken by a write.
+  Completer<void>? fetchGate;
+
   @override
-  Stream<List<Event>> watch() => Stream.value(events);
+  Stream<void> watchChanges() => changes.stream;
 }
 
 void main() {
@@ -254,18 +265,161 @@ void main() {
 
       expect(controller.events, isEmpty);
     });
+  });
 
-    test('watch feeds the repository stream into the event list', () async {
+  group('EventController realtime', () {
+    EventController controllerFor(
+      _FakeEventRepository repository, {
+      Duration refreshDelay = Duration.zero,
+    }) {
       final controller = EventController(
-        _FakeEventRepository(events: [_event('live', DateTime(2026, 10, 20))]),
+        repository,
+        refreshDelay: refreshDelay,
       );
       addTearDown(controller.dispose);
+      return controller;
+    }
 
-      controller.watch();
-      await Future<void>.delayed(Duration.zero);
+    test('a sign-in follows changes, a signed-out session does not', () async {
+      final repository = _FakeEventRepository();
+      final controller = controllerFor(repository);
 
-      expect(controller.events.map((e) => e.id), ['live']);
-      expect(controller.isWatching, isTrue);
+      controller.syncSession(null);
+      await _settle();
+      expect(repository.changes.hasListener, isFalse);
+
+      controller.syncSession('user-a');
+      await _settle();
+      expect(repository.changes.hasListener, isTrue);
+    });
+
+    test('a change reloads the list', () async {
+      final repository = _FakeEventRepository(
+        events: [_event('a', DateTime(2026, 10, 20))],
+      );
+      final controller = controllerFor(repository);
+      controller.syncSession('user-a');
+      await _settle();
+      await controller.fetch();
+
+      repository.events = [
+        ...repository.events,
+        _event('invited', DateTime(2026, 10, 21)),
+      ];
+      repository.changes.add(null);
+      await _settle();
+
+      expect(controller.events.map((e) => e.id), ['a', 'invited']);
+      expect(controller.hasLoaded, isTrue);
+    });
+
+    test('a burst of changes is folded into one reload', () async {
+      final repository = _FakeEventRepository();
+      final controller = controllerFor(
+        repository,
+        refreshDelay: const Duration(milliseconds: 20),
+      );
+      controller.syncSession('user-a');
+      await _settle();
+
+      for (var i = 0; i < 5; i++) {
+        repository.changes.add(null);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(repository.fetchCount, 1);
+    });
+
+    test('a sign-out stops following and drops hasLoaded', () async {
+      final repository = _FakeEventRepository(
+        events: [_event('a', DateTime(2026, 10, 20))],
+      );
+      final controller = controllerFor(repository);
+      controller.syncSession('user-a');
+      await _settle();
+      await controller.fetch();
+      expect(controller.hasLoaded, isTrue);
+
+      controller.syncSession(null);
+      await _settle();
+
+      expect(repository.changes.hasListener, isFalse);
+      expect(controller.hasLoaded, isFalse);
+      repository.changes.add(null);
+      await _settle();
+      expect(repository.fetchCount, 1);
+    });
+
+    test('an account change follows the new session only', () async {
+      final repository = _FakeEventRepository();
+      final controller = controllerFor(repository);
+      controller.syncSession('user-a');
+      await _settle();
+
+      controller.syncSession('user-b');
+      await _settle();
+      repository.changes.add(null);
+      await _settle();
+
+      // One subscription, so one reload per signal.
+      expect(repository.fetchCount, 1);
+    });
+
+    test('a reload overtaken by a write does not undo it', () async {
+      final repository = _FakeEventRepository(
+        events: [_event('a', DateTime(2026, 10, 20))],
+      );
+      final controller = controllerFor(repository);
+      controller.syncSession('user-a');
+      await _settle();
+      await controller.fetch();
+
+      final gate = repository.fetchGate = Completer<void>();
+      final reload = controller.fetch();
+      repository.fetchGate = null;
+      await controller.create(
+        ownerId: 'owner-1',
+        scheduledAt: DateTime(2026, 11, 1, 18),
+        location: 'Somewhere',
+        name: 'New event',
+        emojiIcon: '🎉',
+      );
+      gate.complete();
+      await reload;
+
+      expect(controller.events.map((e) => e.id), ['created-id', 'a']);
+    });
+
+    test('refresh reloads only while someone is signed in', () async {
+      final repository = _FakeEventRepository();
+      final controller = controllerFor(repository);
+
+      await controller.refresh();
+      expect(repository.fetchCount, 0);
+
+      controller.syncSession('user-a');
+      await _settle();
+      await controller.refresh();
+      expect(repository.fetchCount, 1);
+    });
+
+    test('a realtime failure is ignored', () async {
+      final repository = _FakeEventRepository();
+      final controller = controllerFor(repository);
+      controller.syncSession('user-a');
+      await _settle();
+
+      repository.changes.addError(StateError('socket closed'));
+      await _settle();
+
+      expect(controller.hasError, isFalse);
     });
   });
+}
+
+/// Lets the microtask of `syncSession` and the reload it triggers finish.
+Future<void> _settle() async {
+  for (var i = 0; i < 5; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
 }
