@@ -35,6 +35,25 @@ ChatPreview _preview(DateTime at) =>
     ChatPreview(content: 'salut', senderId: 'x', senderName: 'X', sentAt: at);
 
 void main() {
+  group('what can be sent', () {
+    test('text, a photo, or both', () {
+      expect(ChatRules.canSend('Salut'), isTrue);
+      expect(ChatRules.canSend('   '), isFalse);
+      expect(ChatRules.canSend('   ', withImage: true), isTrue);
+      expect(ChatRules.canSend('Vue du sommet', withImage: true), isTrue);
+    });
+
+    test('never a text over the limit, even with a photo', () {
+      final long = 'a' * (ChatRules.maxMessageLength + 1);
+      expect(ChatRules.canSend(long, withImage: true), isFalse);
+    });
+
+    test('a photo fits up to 5 MB', () {
+      expect(ChatRules.imageFits(ChatRules.maxImageBytes), isTrue);
+      expect(ChatRules.imageFits(ChatRules.maxImageBytes + 1), isFalse);
+    });
+  });
+
   group('event chat window', () {
     test('an event that started less than 12 hours ago is listed', () {
       expect(

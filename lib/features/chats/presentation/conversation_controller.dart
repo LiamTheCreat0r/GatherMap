@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../core/error/describe_error.dart';
 import '../../../core/state/base_controller.dart';
+import '../domain/chat_image.dart';
 import '../domain/chat_list_rules.dart';
 import '../domain/chat_message.dart';
 import '../domain/chat_repository.dart';
@@ -80,18 +81,32 @@ class ConversationController extends BaseController {
     open(found);
   }
 
-  /// Sends what was typed. Returns `true` once it is stored, so the composer
-  /// can clear; `false` when there was nothing to send or the send failed.
-  Future<bool> send(String typed) async {
+  /// Sends what was typed, with [image] if one is attached. Returns `true`
+  /// once it is stored, so the composer can clear; `false` when there was
+  /// nothing to send or the send failed.
+  Future<bool> send(String typed, {ChatImage? image}) async {
     final chatId = _chatId;
-    final text = ChatRules.sendable(typed);
-    if (chatId == null || text == null || _sending) return false;
+    if (chatId == null ||
+        _sending ||
+        !ChatRules.canSend(typed, withImage: image != null)) {
+      return false;
+    }
+    if (image != null && !ChatRules.imageFits(image.bytes.length)) {
+      _sendError = 'La photo est trop lourde (5 Mo maximum).';
+      notifySafely();
+      return false;
+    }
 
     _sending = true;
     _sendError = null;
     notifySafely();
     try {
-      await _repository.send(chatId: chatId, senderId: userId, content: text);
+      await _repository.send(
+        chatId: chatId,
+        senderId: userId,
+        content: ChatRules.sendable(typed),
+        image: image,
+      );
       return true;
     } on Object catch (error) {
       _sendError = describeError(error);
