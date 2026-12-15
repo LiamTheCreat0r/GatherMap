@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../../core/state/base_controller.dart';
@@ -18,6 +20,25 @@ class EventController extends BaseController {
 
   List<Event> _events = const [];
   Event? _selected;
+  String? _sessionUserId;
+
+  /// Points the controller at the signed-in user.
+  ///
+  /// Called from the provider scope on every auth change, i.e. during a
+  /// build, so the list is cleared synchronously (a new account must never
+  /// see the previous one's events) while the notification is deferred to a
+  /// microtask. The Events tab and the map reload on mount.
+  void syncSession(String? userId) {
+    if (userId == _sessionUserId) return;
+    _sessionUserId = userId;
+    _events = const [];
+    _selected = null;
+    scheduleMicrotask(() {
+      if (_sessionUserId != userId) return;
+      clearError();
+      notifySafely();
+    });
+  }
 
   /// Read-only copy of [_events] handed out by [events], and the list it was
   /// made from. Rebuilt only once [_events] is replaced.
@@ -134,10 +155,7 @@ class EventController extends BaseController {
 
   /// Follows the whole `event` table over realtime, newest first.
   void watch() {
-    watchTable(
-      _repository.watch(),
-      onData: (rows) => _events = rows,
-    );
+    watchTable(_repository.watch(), onData: (rows) => _events = rows);
   }
 
   /// Splits [events] into upcoming and past — the two sections of the Events

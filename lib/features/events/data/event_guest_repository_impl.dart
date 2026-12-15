@@ -41,4 +41,8 @@ class SupabaseEventGuestRepository implements EventGuestRepository {
       throw _mapper.mapRsvpError(error);
     }
   }
+
+  @override
+  Future<void> removeGuest(String eventId, String userId) =>
+      _source.deleteInvitation(eventId, userId);
 }

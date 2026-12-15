@@ -22,6 +22,9 @@ class _NoGuests implements EventGuestRepository {
 
   @override
   Future<void> respond(String eventId, {required bool attending}) async {}
+
+  @override
+  Future<void> removeGuest(String eventId, String userId) async {}
 }
 
 /// Two days ago: long gone from the Messages list.

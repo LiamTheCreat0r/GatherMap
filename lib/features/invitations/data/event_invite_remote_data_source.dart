@@ -78,6 +78,45 @@ class EventInviteRemoteDataSource {
     return rows.Profile.converter(data);
   }
 
+  /// Invitations sent for [eventId].
+  Future<List<rows.EventInvitation>> fetchInvitations(String eventId) async {
+    final data = await client.event_invitation.select().eq(
+      rows.EventInvitation.c_eventId,
+      eventId,
+    );
+    return rows.EventInvitation.converter(data);
+  }
+
+  /// Circles the event is shared with.
+  Future<List<rows.EventCircle>> fetchEventCircles(String eventId) async {
+    final data = await client.event_circle.select().eq(
+      rows.EventCircle.c_eventId,
+      eventId,
+    );
+    return rows.EventCircle.converter(data);
+  }
+
+  /// Deletes the invitations to [eventId] for [userIds].
+  Future<void> deleteInvitations(String eventId, List<String> userIds) async {
+    if (userIds.isEmpty) return;
+    await client.event_invitation
+        .delete()
+        .eq(rows.EventInvitation.c_eventId, eventId)
+        .inFilter(rows.EventInvitation.c_userId, userIds);
+  }
+
+  /// Unshares [eventId] from [circleIds].
+  Future<void> deleteEventCircles(
+    String eventId,
+    List<String> circleIds,
+  ) async {
+    if (circleIds.isEmpty) return;
+    await client.event_circle
+        .delete()
+        .eq(rows.EventCircle.c_eventId, eventId)
+        .inFilter(rows.EventCircle.c_circleId, circleIds);
+  }
+
   /// One unanswered invitation to [eventId] per id in [userIds].
   Future<void> insertInvitations(String eventId, List<String> userIds) async {
     if (userIds.isEmpty) return;

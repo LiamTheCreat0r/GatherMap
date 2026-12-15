@@ -13,28 +13,39 @@ import '../../events/domain/event.dart';
 import '../domain/event_invite_repository.dart';
 import 'event_invite_controller.dart';
 
-/// Shows the invite page for the just-created [event], full screen.
+/// Shows the invite page for [event], full screen.
 ///
-/// Resolves once the organiser has sent their invitations or skipped.
-Future<void> showEventInvitePage(BuildContext context, Event event) {
+/// With [editing] true it starts from the event's stored guests and circle
+/// shares and saves the changes; otherwise it is the post-creation invite
+/// step. Resolves once the organiser has sent, saved or skipped.
+Future<void> showEventInvitePage(
+  BuildContext context,
+  Event event, {
+  bool editing = false,
+}) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => EventInvitePage(event: event),
+      builder: (_) => EventInvitePage(event: event, editing: editing),
     ),
   );
 }
 
-/// Lets the organiser of a new [event] invite friends and circles.
+/// Lets the organiser of [event] invite friends and circles.
 ///
 /// Friends each get an invitation. A circle is shared as a whole: all of its
 /// members see the event, including people who join the circle later.
 /// Skipping is always possible, from the header or by sending nothing.
+/// With [editing] true the existing selection is pre-ticked and saving applies
+/// the additions and removals.
 class EventInvitePage extends StatefulWidget {
-  const EventInvitePage({super.key, required this.event});
+  const EventInvitePage({super.key, required this.event, this.editing = false});
 
   /// The event being shared; its owner is the signed-in organiser.
   final Event event;
+
+  /// Whether this page edits the guests of an existing event.
+  final bool editing;
 
   @override
   State<EventInvitePage> createState() => _EventInvitePageState();
@@ -59,14 +70,60 @@ class _EventInvitePageState extends State<EventInvitePage> {
     super.dispose();
   }
 
-  void _load() => _controller.load(widget.event.ownerId);
+  void _load() => widget.editing
+      ? _controller.loadForEdit(
+          userId: widget.event.ownerId,
+          eventId: widget.event.id,
+        )
+      : _controller.load(widget.event.ownerId);
 
   Future<void> _send() async {
+    if (widget.editing && _controller.removalCount > 0) {
+      if (!await _confirmRemovals(_controller.removalCount)) return;
+      if (!mounted) return;
+    }
     setState(() => _sending = true);
-    final sent = await _controller.send(widget.event.id);
+    final saved = widget.editing
+        ? await _controller.save(widget.event.id)
+        : await _controller.send(widget.event.id);
     if (!mounted) return;
     setState(() => _sending = false);
-    if (sent) Navigator.pop(context);
+    if (saved) Navigator.pop(context);
+  }
+
+  /// Asks before saving an edit that unticks [count] stored invitations or
+  /// circle shares, as removing one guest from the sheet does.
+  Future<bool> _confirmRemovals(int count) async {
+    final colors = context.colors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.cardColor,
+        title: Text(
+          count == 1
+              ? 'Retirer 1 invitation ?'
+              : 'Retirer $count invitations ?',
+        ),
+        content: const Text(
+          'Les amis retirés perdront leur invitation et leur réponse. Les '
+          'cercles retirés ne verront plus l’événement, sauf les membres qui '
+          'y ont déjà répondu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            key: const ValueKey('invite-remove-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: colors.dangerColor),
+            child: const Text('Retirer'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   @override
@@ -79,13 +136,13 @@ class _EventInvitePageState extends State<EventInvitePage> {
       body: Column(
         children: [
           PageHeader(
-            title: 'Inviter',
+            title: widget.editing ? 'Modifier les invités' : 'Inviter',
             trailing: TextButton(
               key: const ValueKey('invite-skip'),
               onPressed: _sending ? null : () => Navigator.pop(context),
               style: TextButton.styleFrom(foregroundColor: Colors.white),
               child: Text(
-                'Passer',
+                widget.editing ? 'Annuler' : 'Passer',
                 style: textStyles.actionStyle.copyWith(color: Colors.white),
               ),
             ),
@@ -144,7 +201,9 @@ class _EventInvitePageState extends State<EventInvitePage> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Qui inviter à ${event.name} ?',
+                widget.editing
+                    ? 'Invités de ${event.name}'
+                    : 'Qui inviter à ${event.name} ?',
                 style: textStyles.mainTitleStyle.copyWith(
                   color: colors.primaryTextColor,
                 ),
@@ -219,8 +278,14 @@ class _EventInvitePageState extends State<EventInvitePage> {
   }
 
   Widget _buildFooter(CustomColors colors) {
-    final count = _controller.selectionCount;
-    // A load failure is shown in the body; only a failed send lands here.
+    final editing = widget.editing;
+    final count = editing
+        ? _controller.changeCount
+        : _controller.selectionCount;
+    final label = editing
+        ? (count == 0 ? 'Enregistrer' : 'Enregistrer ($count)')
+        : (count == 0 ? 'Terminer' : 'Inviter ($count)');
+    // A load failure is shown in the body; only a failed save lands here.
     final sendError = !_controller.options.isEmpty && _controller.hasError
         ? _controller.error
         : null;
@@ -244,7 +309,7 @@ class _EventInvitePageState extends State<EventInvitePage> {
               ],
               AppPrimaryButton(
                 key: const ValueKey('invite-send'),
-                label: count == 0 ? 'Terminer' : 'Inviter ($count)',
+                label: label,
                 isLoading: _sending,
                 onPressed: _send,
               ),

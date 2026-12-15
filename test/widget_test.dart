@@ -85,6 +85,9 @@ class _EmptyGuestRepository implements EventGuestRepository {
 
   @override
   Future<void> respond(String eventId, {required bool attending}) async {}
+
+  @override
+  Future<void> removeGuest(String eventId, String userId) async {}
 }
 
 Event _event(String name, DateTime scheduledAt) => Event(

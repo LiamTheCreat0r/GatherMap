@@ -8,6 +8,10 @@ import 'package:gathermap/features/events/domain/event_guest.dart';
 import 'package:gathermap/features/events/domain/event_guest_repository.dart';
 import 'package:gathermap/features/events/presentation/event_guest_controller.dart';
 import 'package:gathermap/features/events/presentation/widgets/event_detail_sheet.dart';
+import 'package:gathermap/features/invitations/domain/event_invite_repository.dart';
+import 'package:gathermap/features/invitations/domain/invite_options.dart';
+
+import '../../invitations/support/fake_event_invite_repository.dart';
 
 Event _event({String id = 'evt-1', DateTime? scheduledAt}) => Event(
   id: id,
@@ -50,12 +54,14 @@ EventGuestBook _book() => EventGuestBook(
 );
 
 class _FakeGuestRepository implements EventGuestRepository {
-  _FakeGuestRepository({this.book, this.respondError});
+  _FakeGuestRepository({this.book, this.respondError, this.removeError});
 
   EventGuestBook? book;
   final Object? respondError;
+  final Object? removeError;
   final List<String> requestedEventIds = [];
   final List<(String, bool)> answers = [];
+  final List<(String, String)> removals = [];
 
   /// Who [respond] answers for.
   String viewer = 'ines';
@@ -74,6 +80,20 @@ class _FakeGuestRepository implements EventGuestRepository {
     answers.add((eventId, attending));
     if (respondError != null) throw respondError!;
     book = (book ?? const EventGuestBook()).withAnswer(viewer, attending);
+  }
+
+  @override
+  Future<void> removeGuest(String eventId, String userId) async {
+    removals.add((eventId, userId));
+    if (removeError != null) throw removeError!;
+    final current = book ?? const EventGuestBook();
+    book = EventGuestBook(
+      organizer: current.organizer,
+      guests: [
+        for (final guest in current.guests)
+          if (guest.person.id != userId) guest,
+      ],
+    );
   }
 }
 
@@ -110,9 +130,15 @@ Widget _harness(
   VoidCallback? onClose,
   String? currentUserId,
   double height = 700,
+  EventInviteRepository? inviteRepository,
 }) {
-  return ChangeNotifierProvider<EventGuestController>.value(
-    value: controller,
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<EventGuestController>.value(value: controller),
+      Provider<EventInviteRepository>.value(
+        value: inviteRepository ?? FakeEventInviteRepository(),
+      ),
+    ],
     child: MaterialApp(
       theme: AppThemes.darkTheme,
       home: Scaffold(
@@ -134,6 +160,17 @@ Widget _harness(
       ),
     ),
   );
+}
+
+/// Expands the sheet and opens the guests tab.
+Future<void> _openGuestsTab(WidgetTester tester) async {
+  await tester.drag(
+    find.byKey(const ValueKey('event-detail-handle')),
+    const Offset(0, -600),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('INVITÉS'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -502,6 +539,127 @@ void main() {
     expect(find.text('Présent'), findsNWidgets(2));
     expect(find.text('En attente'), findsOneWidget);
     expect(find.text('Absent'), findsOneWidget);
+  });
+
+  testWidgets('the organiser sees the guest list editing controls', (
+    tester,
+  ) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'owner-1'),
+    );
+    await tester.pumpAndSettle();
+    await _openGuestsTab(tester);
+
+    expect(find.byKey(const ValueKey('event-manage-guests')), findsOneWidget);
+    expect(find.byKey(const ValueKey('guest-remove-lea')), findsOneWidget);
+    // The organiser cannot remove themselves.
+    expect(find.byKey(const ValueKey('guest-remove-owner-1')), findsNothing);
+  });
+
+  testWidgets('a guest cannot edit the guest list', (tester) async {
+    final controller = EventGuestController(
+      _FakeGuestRepository(book: _book()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'lea'),
+    );
+    await tester.pumpAndSettle();
+    await _openGuestsTab(tester);
+
+    expect(find.byKey(const ValueKey('event-manage-guests')), findsNothing);
+    expect(find.byKey(const ValueKey('guest-remove-lea')), findsNothing);
+  });
+
+  testWidgets('the organiser removes a guest after confirming', (tester) async {
+    final repository = _FakeGuestRepository(book: _book());
+    final controller = EventGuestController(repository);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'owner-1'),
+    );
+    await tester.pumpAndSettle();
+    await _openGuestsTab(tester);
+
+    await tester.tap(find.byKey(const ValueKey('guest-remove-lea')));
+    await tester.pumpAndSettle();
+    expect(find.text('Retirer Léa ?'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('event-guest-remove-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(repository.removals, [('evt-1', 'lea')]);
+    expect(find.text('Léa'), findsNothing);
+    expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
+  });
+
+  testWidgets('a failed guest removal is explained and keeps the row', (
+    tester,
+  ) async {
+    final repository = _FakeGuestRepository(
+      book: _book(),
+      removeError: StateError('refusé'),
+    );
+    final controller = EventGuestController(repository);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _harness(_event(), controller, currentUserId: 'owner-1'),
+    );
+    await tester.pumpAndSettle();
+    await _openGuestsTab(tester);
+
+    await tester.tap(find.byKey(const ValueKey('guest-remove-lea')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('event-guest-remove-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('refusé'), findsOneWidget);
+    expect(find.text('Léa'), findsOneWidget);
+    expect(repository.requestedEventIds, ['evt-1']);
+  });
+
+  testWidgets('the organiser edits the guest list from the guests tab', (
+    tester,
+  ) async {
+    final repository = _FakeGuestRepository(book: _book());
+    final controller = EventGuestController(repository);
+    addTearDown(controller.dispose);
+    final invites = FakeEventInviteRepository(
+      options: sampleInviteOptions,
+      selection: const InviteSelection(friendIds: {'lea'}),
+    );
+
+    await tester.pumpWidget(
+      _harness(
+        _event(),
+        controller,
+        currentUserId: 'owner-1',
+        inviteRepository: invites,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openGuestsTab(tester);
+
+    await tester.tap(find.byKey(const ValueKey('event-manage-guests')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Modifier les invités'), findsOneWidget);
+    expect(find.text('Invités de Rooftop Party'), findsOneWidget);
+    expect(invites.selectionLoadedFor, 'evt-1');
+
+    await tester.tap(find.byKey(const ValueKey('invite-skip')));
+    await tester.pumpAndSettle();
+
+    // Coming back reloads the guest book.
+    expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
   });
 
   testWidgets('placeholder tabs render their empty state', (tester) async {

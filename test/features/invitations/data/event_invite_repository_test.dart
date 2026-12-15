@@ -3,8 +3,11 @@ import 'package:gathermap/data/supabase/supabase_service.dart';
 import 'package:gathermap/features/invitations/data/event_invite_mapper.dart';
 import 'package:gathermap/features/invitations/data/event_invite_remote_data_source.dart';
 import 'package:gathermap/features/invitations/data/event_invite_repository_impl.dart';
+import 'package:gathermap/features/invitations/domain/invite_options.dart';
 import 'package:gathermap/models/circle.dart';
 import 'package:gathermap/models/circle_member.dart';
+import 'package:gathermap/models/event_circle.dart';
+import 'package:gathermap/models/event_invitation.dart';
 import 'package:gathermap/models/friend.dart';
 import 'package:gathermap/models/profile.dart';
 
@@ -33,6 +36,20 @@ Circle _circle(String id, {String owner = 'other', String name = ''}) =>
 CircleMember _member(String circleId, String userId) =>
     CircleMember(id: '$circleId-$userId', userId: userId, circleId: circleId);
 
+EventInvitation _invitation(String eventId, String userId) => EventInvitation(
+  id: '$eventId-$userId',
+  createdAt: _at,
+  userId: userId,
+  eventId: eventId,
+);
+
+EventCircle _eventCircle(String eventId, String circleId) => EventCircle(
+  id: '$eventId-$circleId',
+  createdAt: _at,
+  eventId: eventId,
+  circleId: circleId,
+);
+
 /// Serves canned rows and records the writes, without a Supabase client.
 class _FakeDataSource extends EventInviteRemoteDataSource {
   _FakeDataSource({
@@ -42,6 +59,8 @@ class _FakeDataSource extends EventInviteRemoteDataSource {
     this.circles = const [],
     this.members = const [],
     this.profiles = const [],
+    this.eventInvitations = const [],
+    this.eventCircles = const [],
   }) : super(SupabaseService());
 
   final List<Friend> friendships;
@@ -54,11 +73,15 @@ class _FakeDataSource extends EventInviteRemoteDataSource {
   /// Every member row, looked up by [fetchMembersOf].
   final List<CircleMember> members;
   final List<Profile> profiles;
+  final List<EventInvitation> eventInvitations;
+  final List<EventCircle> eventCircles;
 
   List<String>? requestedCircles;
   List<String>? requestedProfiles;
   (String, List<String>)? invited;
   (String, List<String>)? shared;
+  (String, List<String>)? deletedInvitations;
+  (String, List<String>)? deletedEventCircles;
 
   @override
   Future<List<Friend>> fetchFriendships(String userId) async => friendships;
@@ -95,14 +118,36 @@ class _FakeDataSource extends EventInviteRemoteDataSource {
   }
 
   @override
+  Future<List<EventInvitation>> fetchInvitations(String eventId) async => [
+    for (final invitation in eventInvitations)
+      if (invitation.eventId == eventId) invitation,
+  ];
+
+  @override
+  Future<List<EventCircle>> fetchEventCircles(String eventId) async => [
+    for (final circle in eventCircles)
+      if (circle.eventId == eventId) circle,
+  ];
+
+  @override
   Future<void> insertInvitations(String eventId, List<String> userIds) async =>
       invited = (eventId, userIds);
+
+  @override
+  Future<void> deleteInvitations(String eventId, List<String> userIds) async =>
+      deletedInvitations = (eventId, userIds);
 
   @override
   Future<void> insertEventCircles(
     String eventId,
     List<String> circleIds,
   ) async => shared = (eventId, circleIds);
+
+  @override
+  Future<void> deleteEventCircles(
+    String eventId,
+    List<String> circleIds,
+  ) async => deletedEventCircles = (eventId, circleIds);
 }
 
 void main() {
@@ -181,6 +226,55 @@ void main() {
       expect(source.shared?.$2, ['coloc']);
     },
   );
+
+  test('fetchSelection returns stored invitations and circle shares', () async {
+    final source = _FakeDataSource(
+      eventInvitations: [
+        _invitation('event-1', 'lea'),
+        _invitation('event-1', 'tom'),
+        _invitation('other', 'ines'),
+      ],
+      eventCircles: [_eventCircle('event-1', 'coloc')],
+    );
+    final repository = SupabaseEventInviteRepository(
+      source,
+      const EventInviteMapper(),
+    );
+
+    final selection = await repository.fetchSelection('event-1');
+
+    expect(selection.friendIds, {'lea', 'tom'});
+    expect(selection.circleIds, {'coloc'});
+  });
+
+  test('updateSelection adds and removes only the difference', () async {
+    final source = _FakeDataSource();
+    final repository = SupabaseEventInviteRepository(
+      source,
+      const EventInviteMapper(),
+    );
+
+    await repository.updateSelection(
+      eventId: 'event-1',
+      initial: const InviteSelection(
+        friendIds: {'lea', 'tom'},
+        circleIds: {'coloc', 'zumba'},
+      ),
+      next: const InviteSelection(
+        friendIds: {'lea', 'ines'},
+        circleIds: {'coloc'},
+      ),
+    );
+
+    expect(source.invited?.$1, 'event-1');
+    expect(source.invited?.$2, ['ines']);
+    expect(source.deletedInvitations?.$1, 'event-1');
+    expect(source.deletedInvitations?.$2, ['tom']);
+    expect(source.shared?.$1, 'event-1');
+    expect(source.shared?.$2, isEmpty);
+    expect(source.deletedEventCircles?.$1, 'event-1');
+    expect(source.deletedEventCircles?.$2, ['zumba']);
+  });
 
   group('EventInviteMapper', () {
     const mapper = EventInviteMapper();

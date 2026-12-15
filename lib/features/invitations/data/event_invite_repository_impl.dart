@@ -56,4 +56,34 @@ class SupabaseEventInviteRepository implements EventInviteRepository {
     await _source.insertInvitations(eventId, friendIds.toList());
     await _source.insertEventCircles(eventId, circleIds.toList());
   }
+
+  @override
+  Future<InviteSelection> fetchSelection(String eventId) async {
+    final (invitations, circles) = await (
+      _source.fetchInvitations(eventId),
+      _source.fetchEventCircles(eventId),
+    ).wait;
+    return _mapper.toSelection(invitations: invitations, eventCircles: circles);
+  }
+
+  @override
+  Future<void> updateSelection({
+    required String eventId,
+    required InviteSelection initial,
+    required InviteSelection next,
+  }) async {
+    final addedFriends = next.friendIds.difference(initial.friendIds).toList();
+    final removedFriends = initial.friendIds
+        .difference(next.friendIds)
+        .toList();
+    final addedCircles = next.circleIds.difference(initial.circleIds).toList();
+    final removedCircles = initial.circleIds
+        .difference(next.circleIds)
+        .toList();
+
+    await _source.insertInvitations(eventId, addedFriends);
+    await _source.deleteInvitations(eventId, removedFriends);
+    await _source.insertEventCircles(eventId, addedCircles);
+    await _source.deleteEventCircles(eventId, removedCircles);
+  }
 }

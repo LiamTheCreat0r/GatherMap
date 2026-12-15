@@ -116,6 +116,38 @@ class EventGuestController extends BaseController {
     return failure;
   }
 
+  /// Whether an invitation removal is being saved.
+  bool get isRemoving => _removing;
+  bool _removing = false;
+
+  /// Removes [userId]'s invitation from the loaded event and reloads the book.
+  ///
+  /// Returns the French message of a refusal, or `null` on success. Like
+  /// [respond], a failure is returned rather than left in [error], so the
+  /// guest list stays on screen while the sheet shows it.
+  Future<String?> removeGuest(String userId) async {
+    final eventId = _eventId;
+    final ownerId = _ownerId;
+    if (eventId == null || ownerId == null || _removing) return null;
+
+    _removing = true;
+    notifySafely();
+    String? failure;
+    try {
+      await _repository.removeGuest(eventId, userId);
+    } on Object catch (error) {
+      failure = describeError(error);
+    } finally {
+      _removing = false;
+      notifySafely();
+    }
+
+    if (failure == null && _eventId == eventId) {
+      await _load(eventId, ownerId);
+    }
+    return failure;
+  }
+
   /// Drops the loaded guest book, e.g. when the detail sheet closes.
   void clear() {
     _loadToken++;

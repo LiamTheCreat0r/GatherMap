@@ -17,4 +17,15 @@ abstract interface class EventInviteRepository {
     Set<String> friendIds = const {},
     Set<String> circleIds = const {},
   });
+
+  /// The invitations and circle shares currently stored for [eventId].
+  Future<InviteSelection> fetchSelection(String eventId);
+
+  /// Moves [eventId] from [initial] to [next]: adds what was ticked and removes
+  /// what was unticked, leaving the rest untouched.
+  Future<void> updateSelection({
+    required String eventId,
+    required InviteSelection initial,
+    required InviteSelection next,
+  });
 }

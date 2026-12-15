@@ -7,21 +7,34 @@ class FakeEventInviteRepository implements EventInviteRepository {
     this.options = const InviteOptions(),
     this.loadFailure,
     this.sendFailure,
+    this.selection = const InviteSelection(),
+    this.selectionFailure,
   });
 
   InviteOptions options;
 
+  /// Selection already stored for the event being edited.
+  InviteSelection selection;
+
   /// When set, [fetchOptions] throws it.
   Object? loadFailure;
 
-  /// When set, [invite] throws it.
+  /// When set, [invite] or [updateSelection] throws it.
   Object? sendFailure;
 
+  /// When set, [fetchSelection] throws it.
+  Object? selectionFailure;
+
   String? loadedFor;
+  String? selectionLoadedFor;
 
   /// One entry per [invite] call.
   final List<({String eventId, Set<String> friendIds, Set<String> circleIds})>
   sent = [];
+
+  /// One entry per [updateSelection] call.
+  final List<({String eventId, InviteSelection initial, InviteSelection next})>
+  saved = [];
 
   @override
   Future<InviteOptions> fetchOptions(String userId) async {
@@ -38,6 +51,24 @@ class FakeEventInviteRepository implements EventInviteRepository {
   }) async {
     if (sendFailure != null) throw sendFailure!;
     sent.add((eventId: eventId, friendIds: friendIds, circleIds: circleIds));
+  }
+
+  @override
+  Future<InviteSelection> fetchSelection(String eventId) async {
+    selectionLoadedFor = eventId;
+    if (selectionFailure != null) throw selectionFailure!;
+    return selection;
+  }
+
+  @override
+  Future<void> updateSelection({
+    required String eventId,
+    required InviteSelection initial,
+    required InviteSelection next,
+  }) async {
+    if (sendFailure != null) throw sendFailure!;
+    saved.add((eventId: eventId, initial: initial, next: next));
+    selection = next;
   }
 }
 

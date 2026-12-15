@@ -9,6 +9,7 @@ import '../../../../core/theme/custom_text_styles.dart';
 import '../../../../core/widgets/avatar_row.dart';
 import '../../../../core/widgets/loading_dots.dart';
 import '../../../chats/presentation/widgets/event_chat_tab.dart';
+import '../../../invitations/presentation/event_invite_page.dart';
 import '../../domain/address_search.dart';
 import '../../domain/event.dart';
 import '../../domain/event_guest.dart';
@@ -297,6 +298,49 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     await _save((events) => events.update(event.id, scheduledAt: scheduledAt));
   }
 
+  /// Opens the invite page in edit mode, then reloads the guest book so the
+  /// tab and counts reflect the additions and removals.
+  Future<void> _manageGuests(Event event) async {
+    await showEventInvitePage(context, event, editing: true);
+    if (!mounted) return;
+    await context.read<EventGuestController>().loadFor(event);
+  }
+
+  /// Asks to remove [person] from the event, then deletes their invitation
+  /// and explains a refusal in a snack bar.
+  Future<void> _removeGuest(EventPerson person) async {
+    final colors = context.colors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.cardColor,
+        title: Text('Retirer ${person.displayName} ?'),
+        content: const Text(
+          'Son invitation et sa réponse seront supprimées. Si l’événement est '
+          'partagé avec un de ses cercles, elle pourra toujours le voir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            key: const ValueKey('event-guest-remove-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: colors.dangerColor),
+            child: const Text('Retirer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final guests = context.read<EventGuestController>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failure = await guests.removeGuest(person.id);
+    if (!mounted || failure == null) return;
+    messenger?.showSnackBar(SnackBar(content: Text(failure)));
+  }
+
   /// Saves the viewer's RSVP, explaining a refusal in a snack bar. Tapping
   /// the answer already given does nothing.
   Future<void> _respond(bool attending) async {
@@ -503,6 +547,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         accent: accent,
         colors: colors,
         textStyles: textStyles,
+        onManage: isOrganizer ? () => _manageGuests(event) : null,
+        onRemove: isOrganizer ? _removeGuest : null,
       ),
       // Still reachable here once the event is past and its chat has left
       // the Messages list.
@@ -1191,12 +1237,20 @@ class _GuestsTab extends StatelessWidget {
     required this.accent,
     required this.colors,
     required this.textStyles,
+    this.onManage,
+    this.onRemove,
   });
 
   final EventGuestController controller;
   final Color accent;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+
+  /// Organiser-only: opens the invite page in edit mode.
+  final VoidCallback? onManage;
+
+  /// Organiser-only: removes one guest after confirmation.
+  final void Function(EventPerson person)? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -1233,6 +1287,22 @@ class _GuestsTab extends StatelessWidget {
 
     return Column(
       children: [
+        if (onManage != null) ...[
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const ValueKey('event-manage-guests'),
+              onPressed: controller.isRemoving ? null : onManage,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: colors.borderColor),
+              ),
+              icon: const Icon(Icons.group_add_outlined, size: 20),
+              label: const Text('Modifier les invités'),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         // The organiser is coming, and counted in « présents ».
         if (organizer != null) ...[
           _GuestRow(
@@ -1259,6 +1329,8 @@ class _GuestsTab extends StatelessWidget {
             },
             colors: colors,
             textStyles: textStyles,
+            onRemove: onRemove == null ? null : () => onRemove!(guest.person),
+            isRemoving: controller.isRemoving,
           ),
           const SizedBox(height: 8),
         ],
@@ -1282,6 +1354,8 @@ class _GuestRow extends StatelessWidget {
     required this.color,
     required this.colors,
     required this.textStyles,
+    this.onRemove,
+    this.isRemoving = false,
   });
 
   final EventPerson person;
@@ -1291,6 +1365,10 @@ class _GuestRow extends StatelessWidget {
   final Color color;
   final CustomColors colors;
   final CustomTextStyles textStyles;
+
+  /// Organiser-only: removes this guest.
+  final VoidCallback? onRemove;
+  final bool isRemoving;
 
   @override
   Widget build(BuildContext context) {
@@ -1353,6 +1431,19 @@ class _GuestRow extends StatelessWidget {
               ),
             ),
           ),
+          if (onRemove != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              key: ValueKey('guest-remove-${person.id}'),
+              tooltip: 'Retirer',
+              onPressed: isRemoving ? null : onRemove,
+              icon: Icon(
+                Icons.person_remove_outlined,
+                size: 20,
+                color: colors.dangerColor,
+              ),
+            ),
+          ],
         ],
       ),
     );
