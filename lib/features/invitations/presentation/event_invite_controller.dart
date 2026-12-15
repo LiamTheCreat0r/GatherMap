@@ -40,6 +40,11 @@ class EventInviteController extends BaseController {
     return count;
   }
 
+  /// Stored invitations and circle shares that saving would remove.
+  int get removalCount =>
+      _initialFriendIds.where((id) => !_friendIds.contains(id)).length +
+      _initialCircleIds.where((id) => !_circleIds.contains(id)).length;
+
   /// True when editing would change at least one invitation or circle share.
   bool get hasChanges => changeCount > 0;
 
@@ -145,7 +150,33 @@ class EventInviteController extends BaseController {
         ..clear()
         ..addAll(_circleIds);
       notifySafely();
+    } else {
+      await _refreshBaseline(eventId);
     }
     return saved ?? false;
+  }
+
+  /// Re-reads what is stored for [eventId] after a failed [save], keeping the
+  /// current ticks.
+  ///
+  /// The save is several writes, so some may have landed before the failure;
+  /// without this a retry would insert them again and hit the unique index.
+  /// A failed refresh leaves the baseline as it was.
+  Future<void> _refreshBaseline(String eventId) async {
+    final InviteSelection stored;
+    try {
+      stored = await _repository.fetchSelection(eventId);
+    } on Object {
+      return;
+    }
+    final friendIds = {for (final friend in _options.friends) friend.id};
+    final circleIds = {for (final circle in _options.circles) circle.id};
+    _initialFriendIds
+      ..clear()
+      ..addAll(stored.friendIds.where(friendIds.contains));
+    _initialCircleIds
+      ..clear()
+      ..addAll(stored.circleIds.where(circleIds.contains));
+    notifySafely();
   }
 }

@@ -78,6 +78,10 @@ class _EventInvitePageState extends State<EventInvitePage> {
       : _controller.load(widget.event.ownerId);
 
   Future<void> _send() async {
+    if (widget.editing && _controller.removalCount > 0) {
+      if (!await _confirmRemovals(_controller.removalCount)) return;
+      if (!mounted) return;
+    }
     setState(() => _sending = true);
     final saved = widget.editing
         ? await _controller.save(widget.event.id)
@@ -85,6 +89,41 @@ class _EventInvitePageState extends State<EventInvitePage> {
     if (!mounted) return;
     setState(() => _sending = false);
     if (saved) Navigator.pop(context);
+  }
+
+  /// Asks before saving an edit that unticks [count] stored invitations or
+  /// circle shares, as removing one guest from the sheet does.
+  Future<bool> _confirmRemovals(int count) async {
+    final colors = context.colors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.cardColor,
+        title: Text(
+          count == 1
+              ? 'Retirer 1 invitation ?'
+              : 'Retirer $count invitations ?',
+        ),
+        content: const Text(
+          'Les amis retirés perdront leur invitation et leur réponse. Les '
+          'cercles retirés ne verront plus l’événement, sauf les membres qui '
+          'y ont déjà répondu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            key: const ValueKey('invite-remove-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: colors.dangerColor),
+            child: const Text('Retirer'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   @override

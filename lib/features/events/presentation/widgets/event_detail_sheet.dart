@@ -316,8 +316,8 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         backgroundColor: colors.cardColor,
         title: Text('Retirer ${person.displayName} ?'),
         content: const Text(
-          'Cette personne ne sera plus invitée à l’événement et sa réponse '
-          'sera supprimée.',
+          'Son invitation et sa réponse seront supprimées. Si l’événement est '
+          'partagé avec un de ses cercles, elle pourra toujours le voir.',
         ),
         actions: [
           TextButton(

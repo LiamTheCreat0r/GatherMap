@@ -173,6 +173,12 @@ void main() {
     expect(find.text('Enregistrer (2)'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('invite-send')));
+    await tester.pumpAndSettle();
+    // Unticking Léa removes a stored invitation, so the page asks first.
+    expect(find.text('Retirer 1 invitation ?'), findsOneWidget);
+    expect(repository.saved, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('invite-remove-confirm')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -182,6 +188,47 @@ void main() {
     expect(call.next.friendIds, {'tom'});
     expect(call.initial.circleIds, {'coloc'});
     expect(call.next.circleIds, {'coloc'});
+    expect(closed, isTrue);
+  });
+
+  testWidgets('declining the removal confirmation keeps the page open', (
+    tester,
+  ) async {
+    await openPage(
+      tester,
+      editing: true,
+      selection: const InviteSelection(friendIds: {'lea'}),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('invite-friend-lea')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('invite-send')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Annuler').last);
+    await tester.pumpAndSettle();
+
+    expect(repository.saved, isEmpty);
+    expect(closed, isFalse);
+    expect(find.text('Enregistrer (1)'), findsOneWidget);
+  });
+
+  testWidgets('adding guests only saves without asking', (tester) async {
+    await openPage(
+      tester,
+      editing: true,
+      selection: const InviteSelection(friendIds: {'lea'}),
+    );
+
+    await tester.ensureVisible(find.byKey(const ValueKey('invite-friend-tom')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('invite-friend-tom')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('invite-send')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byKey(const ValueKey('invite-remove-confirm')), findsNothing);
+    expect(repository.saved.single.next.friendIds, {'lea', 'tom'});
     expect(closed, isTrue);
   });
 

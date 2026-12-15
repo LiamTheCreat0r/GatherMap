@@ -172,5 +172,41 @@ void main() {
       expect(controller.hasChanges, isTrue);
       expect(controller.isFriendSelected('lea'), isTrue);
     });
+
+    test(
+      'a failed save re-reads what landed so a retry sends the rest',
+      () async {
+        final repository = FakeEventInviteRepository(
+          options: sampleInviteOptions,
+          selection: const InviteSelection(friendIds: {'lea'}),
+        );
+        final controller = EventInviteController(repository);
+        addTearDown(controller.dispose);
+        await controller.loadForEdit(userId: 'owner-1', eventId: 'event-1');
+
+        controller
+          ..toggleFriend('lea')
+          ..toggleFriend('tom');
+        expect(controller.removalCount, 1);
+
+        // Tom's invitation was stored before a later write failed.
+        repository
+          ..selection = const InviteSelection(friendIds: {'lea', 'tom'})
+          ..sendFailure = StateError('offline');
+        expect(await controller.save('event-1'), isFalse);
+
+        expect(controller.error, contains('offline'));
+        expect(controller.isFriendSelected('tom'), isTrue);
+        expect(controller.isFriendSelected('lea'), isFalse);
+        expect(controller.changeCount, 1);
+        expect(controller.removalCount, 1);
+
+        repository.sendFailure = null;
+        expect(await controller.save('event-1'), isTrue);
+        final call = repository.saved.single;
+        expect(call.initial.friendIds, {'lea', 'tom'});
+        expect(call.next.friendIds, {'tom'});
+      },
+    );
   });
 }
