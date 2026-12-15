@@ -451,6 +451,22 @@ void main() {
       expect(controller.error, 'Refusé.');
     });
 
+    test('refresh reloads quietly and keeps an error on screen', () async {
+      final repository = FakeFriendRepository(people: [lea]);
+      final controller = await signedIn(repository);
+      repository.failNext = const FriendshipException('Refusé.');
+      await controller.sendRequest(lea);
+      final statuses = <ControllerStatus>[];
+      controller.addListener(() => statuses.add(controller.status));
+
+      repository.friendships.add(incoming);
+      await controller.refresh();
+
+      expect(controller.incomingRequests, hasLength(1));
+      expect(controller.error, 'Refusé.');
+      expect(statuses, isNot(contains(ControllerStatus.loading)));
+    });
+
     test('a reload overtaken by a write does not undo it', () async {
       final repository = FakeFriendRepository(people: [lea]);
       final controller = await signedIn(repository);

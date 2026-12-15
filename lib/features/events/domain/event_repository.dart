@@ -89,9 +89,9 @@ abstract interface class EventRepository {
   /// Deletes the event with [id].
   Future<void> delete(String id);
 
-  /// Emits a bare signal whenever the events the user sees may have changed:
+  /// Emits a bare signal whenever the events [userId] sees may have changed:
   /// an event edited or deleted, an invitation, a circle share or a circle
-  /// membership added or removed. Listeners reload through [fetch]; the
-  /// realtime channel closes when the subscription is cancelled.
-  Stream<void> watchChanges();
+  /// membership of theirs added or removed. Listeners reload through [fetch];
+  /// the realtime channel closes when the subscription is cancelled.
+  Stream<void> watchChanges(String userId);
 }

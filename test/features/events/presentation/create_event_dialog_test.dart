@@ -58,7 +58,7 @@ class _RecordingEventRepository implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<void> watchChanges() => const Stream.empty();
+  Stream<void> watchChanges(String userId) => const Stream.empty();
 }
 
 /// Never suggests anything, so the location is typed freely.

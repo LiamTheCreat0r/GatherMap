@@ -60,7 +60,7 @@ class _NoEvents implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<void> watchChanges() => const Stream.empty();
+  Stream<void> watchChanges(String userId) => const Stream.empty();
 }
 
 /// Inserts whatever the form submits, as the signed-in organiser's event.
@@ -97,7 +97,7 @@ class _LiveEvents extends _NoEvents {
   }
 
   @override
-  Stream<void> watchChanges() => changes.stream;
+  Stream<void> watchChanges(String userId) => changes.stream;
 }
 
 /// No guests; records which events' guest lists are followed.
@@ -298,6 +298,7 @@ void main() {
       WidgetTester tester, {
       List<Event>? stored,
       Completer<void>? fetchGate,
+      ValueNotifier<int>? tab,
     }) async {
       final repository = _LiveEvents(stored ?? [_created])
         ..fetchGate = fetchGate;
@@ -307,6 +308,7 @@ void main() {
       final guestRepository = _FollowedGuests();
       final guests = EventGuestController(guestRepository);
       addTearDown(guests.dispose);
+      final page = MapPage(focusRequest: MapFocusRequest(_created));
 
       await tester.pumpWidget(
         MultiProvider(
@@ -316,7 +318,19 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppThemes.darkTheme,
-            home: MapPage(focusRequest: MapFocusRequest(_created)),
+            // With [tab], the page sits in an IndexedStack like the shell's,
+            // next to another tab.
+            home: tab == null
+                ? page
+                : Scaffold(
+                    body: ValueListenableBuilder<int>(
+                      valueListenable: tab,
+                      builder: (context, index, _) => IndexedStack(
+                        index: index,
+                        children: [page, const Text('Autre onglet')],
+                      ),
+                    ),
+                  ),
           ),
         ),
       );
@@ -371,6 +385,32 @@ void main() {
       expect(find.text('Cet événement n’est plus disponible.'), findsOneWidget);
       // Closing the sheet stopped following its guest list.
       expect(guests.changesFor('created-id').hasListener, isFalse);
+    });
+
+    testWidgets('on another tab, the snack bar waits for the map', (
+      tester,
+    ) async {
+      final tab = ValueNotifier(0);
+      addTearDown(tab.dispose);
+      final (:repository, guests: _) = await pumpOpen(tester, tab: tab);
+      tab.value = 1;
+      await tester.pump();
+
+      repository.events = const [];
+      repository.changes.add(null);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(EventDetailSheet, skipOffstage: false), findsNothing);
+      expect(
+        find.text('Cet événement n’est plus disponible.', skipOffstage: false),
+        findsNothing,
+      );
+
+      tab.value = 0;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Cet événement n’est plus disponible.'), findsOneWidget);
     });
   });
 }

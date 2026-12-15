@@ -99,8 +99,14 @@ class _FakeEventRepository implements EventRepository {
   /// Holds [fetch] until completed, to test a reload overtaken by a write.
   Completer<void>? fetchGate;
 
+  /// Whose changes each [watchChanges] call followed.
+  final List<String> watchedUserIds = [];
+
   @override
-  Stream<void> watchChanges() => changes.stream;
+  Stream<void> watchChanges(String userId) {
+    watchedUserIds.add(userId);
+    return changes.stream;
+  }
 }
 
 void main() {
@@ -291,6 +297,7 @@ void main() {
       controller.syncSession('user-a');
       await _settle();
       expect(repository.changes.hasListener, isTrue);
+      expect(repository.watchedUserIds, ['user-a']);
     });
 
     test('a change reloads the list', () async {
@@ -363,6 +370,7 @@ void main() {
 
       // One subscription, so one reload per signal.
       expect(repository.fetchCount, 1);
+      expect(repository.watchedUserIds, ['user-a', 'user-b']);
     });
 
     test('a reload overtaken by a write does not undo it', () async {
@@ -403,7 +411,7 @@ void main() {
       expect(repository.fetchCount, 1);
     });
 
-    test('a realtime failure is ignored', () async {
+    test('a realtime failure leaves the list usable', () async {
       final repository = _FakeEventRepository();
       final controller = controllerFor(repository);
       controller.syncSession('user-a');

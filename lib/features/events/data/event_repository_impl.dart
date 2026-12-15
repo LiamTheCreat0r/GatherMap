@@ -43,5 +43,5 @@ class SupabaseEventRepository implements EventRepository {
   Future<void> delete(String id) => _source.deleteRow(id);
 
   @override
-  Stream<void> watchChanges() => _source.watchChanges();
+  Stream<void> watchChanges(String userId) => _source.watchChanges(userId);
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/logging/logs.dart';
 import '../../../core/state/base_controller.dart';
 import '../domain/chat_list_rules.dart';
 import '../domain/chat_repository.dart';
@@ -110,9 +111,10 @@ class ChatListController extends BaseController {
   void _follow() {
     _changes = _repository.watchChanges().listen(
       (_) => _scheduleRefresh(),
-      // The list still works without realtime; it refreshes on pull and on
-      // the next change that does get through.
-      onError: (Object _) {},
+      // The list still works without realtime; it refreshes on pull, on
+      // resume and once the channel is joined again.
+      onError: (Object error) =>
+          Logs.warning('Realtime unavailable for chats', error),
     );
   }
 

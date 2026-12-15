@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../../core/error/describe_error.dart';
+import '../../../../core/logging/logs.dart';
 import '../../../../core/state/base_controller.dart';
 import '../domain/event.dart';
 import '../domain/event_guest.dart';
@@ -91,14 +92,35 @@ class EventGuestController extends BaseController {
     return _load(event.id, event.ownerId);
   }
 
-  /// Reloads the loaded event's guest book, if any — e.g. when the app comes
-  /// back to the foreground, where realtime changes may have been missed.
-  Future<void> refresh() {
+  /// Reloads the open sheet's guest book in the background — after a
+  /// realtime change, or when the app comes back to the foreground, where
+  /// changes may have been missed.
+  ///
+  /// Does nothing once the sheet has closed ([isFollowing] is false) or while
+  /// an answer or a removal is being saved, which reloads once it is done.
+  /// The reload is quiet: no loading state, and a failure keeps the guests
+  /// on screen rather than replacing them with an error. A success clears a
+  /// previous load error.
+  Future<void> refresh() async {
     final eventId = _eventId;
     final ownerId = _ownerId;
-    if (eventId == null || ownerId == null) return Future.value();
+    if (!isFollowing || eventId == null || ownerId == null) return;
+    if (_responding || _removing) return;
     _refresh?.cancel();
-    return _load(eventId, ownerId);
+    // A load already running may have started before the change: replace it
+    // with one that shows its progress like the load it supersedes.
+    if (isLoading) return _load(eventId, ownerId);
+
+    final token = ++_loadToken;
+    try {
+      final loaded = await _repository.fetchForEvent(eventId, ownerId: ownerId);
+      if (token != _loadToken) return;
+      _book = loaded;
+      clearError();
+      notifySafely();
+    } on Object catch (error) {
+      Logs.warning('Could not reload the guests of $eventId', error);
+    }
   }
 
   /// Stops following the loaded event's changes, e.g. when the detail sheet
@@ -121,20 +143,17 @@ class EventGuestController extends BaseController {
         .watchChanges(eventId)
         .listen(
           (_) => _scheduleRefresh(),
-          // The guest list still works without realtime; it reloads on resume and
-          // after the user's own changes.
-          onError: (Object _) {},
+          // The guest list still works without realtime; it reloads on
+          // resume, after the user's own changes and once the channel is
+          // joined again.
+          onError: (Object error) =>
+              Logs.warning('Realtime unavailable for guests', error),
         );
   }
 
   void _scheduleRefresh() {
     _refresh?.cancel();
-    _refresh = Timer(refreshDelay, () {
-      // An answer or a removal being saved reloads once it is done; reloading
-      // now could bring back the old answer for a moment.
-      if (_responding || _removing) return;
-      unawaited(refresh());
-    });
+    _refresh = Timer(refreshDelay, () => unawaited(refresh()));
   }
 
   Future<void> _load(String eventId, String ownerId) {

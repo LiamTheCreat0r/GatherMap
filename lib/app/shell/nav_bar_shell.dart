@@ -79,7 +79,7 @@ class _NavBarShellState extends State<NavBarShell> {
     if (!mounted) return;
     unawaited(context.read<EventController>().refresh());
     unawaited(context.read<EventGuestController>().refresh());
-    unawaited(context.read<FriendController>().load());
+    unawaited(context.read<FriendController>().refresh());
     unawaited(context.read<ChatListController>().load());
   }
 

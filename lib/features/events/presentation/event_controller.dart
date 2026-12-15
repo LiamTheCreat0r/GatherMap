@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../../../core/logging/logs.dart';
 import '../../../../core/state/base_controller.dart';
 import '../domain/event.dart';
 import '../domain/event_repository.dart';
@@ -60,7 +61,7 @@ class EventController extends BaseController {
       if (_sessionUserId != userId) return;
       clearError();
       notifySafely();
-      if (userId != null) _follow();
+      if (userId != null) _follow(userId);
     });
   }
 
@@ -72,13 +73,16 @@ class EventController extends BaseController {
     return fetch();
   }
 
-  void _follow() {
-    _changes = _repository.watchChanges().listen(
-      (_) => _scheduleRefresh(),
-      // The list still works without realtime; it refreshes on pull, on
-      // resume and on the next change that does get through.
-      onError: (Object _) {},
-    );
+  void _follow(String userId) {
+    _changes = _repository
+        .watchChanges(userId)
+        .listen(
+          (_) => _scheduleRefresh(),
+          // The list still works without realtime; it refreshes on pull, on
+          // resume and once the channel is joined again.
+          onError: (Object error) =>
+              Logs.warning('Realtime unavailable for events', error),
+        );
   }
 
   void _scheduleRefresh() {

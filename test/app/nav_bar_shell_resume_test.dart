@@ -53,7 +53,7 @@ class _CountingEvents implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<void> watchChanges() => const Stream.empty();
+  Stream<void> watchChanges(String userId) => const Stream.empty();
 }
 
 /// Records which guest books are loaded; no realtime.

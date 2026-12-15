@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/logging/logs.dart';
 import '../../../core/state/base_controller.dart';
 import '../domain/friend_repository.dart';
 import '../domain/friendship.dart';
@@ -158,9 +159,10 @@ class FriendController extends BaseController {
   void _follow() {
     _changes = _repository.watchChanges().listen(
       (_) => _scheduleRefresh(),
-      // The graph still works without realtime; it reloads on resume and
-      // after the user's own actions.
-      onError: (Object _) {},
+      // The graph still works without realtime; it reloads on resume, after
+      // the user's own actions and once the channel is joined again.
+      onError: (Object error) =>
+          Logs.warning('Realtime unavailable for friends', error),
     );
   }
 
@@ -180,6 +182,15 @@ class FriendController extends BaseController {
   void dispose() {
     _stopFollowing();
     super.dispose();
+  }
+
+  /// Re-reads the graph in the background, e.g. when the app comes back to
+  /// the foreground, where realtime changes may have been missed. Unlike
+  /// [load] it shows no loading state and leaves [error] alone; see
+  /// [_reloadQuietly].
+  Future<void> refresh() {
+    _refresh?.cancel();
+    return _reloadQuietly();
   }
 
   /// Loads the user's friendships, their blocks, and who those people are.
@@ -278,8 +289,8 @@ class FriendController extends BaseController {
   /// Runs a write for [personId], marking it busy meanwhile.
   ///
   /// With [reloadOnFailure], a refused write re-reads the graph without
-  /// clearing the error (see [_reloadQuietly]): the usual cause is that the other person acted
-  /// first, and the buttons should catch up with that.
+  /// clearing the error (see [_reloadQuietly]): the usual cause is that the
+  /// other person acted first, and the buttons should catch up with that.
   Future<void> _act(
     String personId,
     Future<void> Function() operation, {

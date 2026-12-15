@@ -57,7 +57,7 @@ class _FakeEventRepository implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<void> watchChanges() => const Stream.empty();
+  Stream<void> watchChanges(String userId) => const Stream.empty();
 }
 
 Widget _harness(
