@@ -160,8 +160,9 @@ Widget buildProviderScope({
         update: (_, auth, profile) => profile!..syncSession(auth.userId),
       ),
 
-      ChangeNotifierProvider(
+      ChangeNotifierProxyProvider<AuthController, EventController>(
         create: (_) => EventController(deps.eventRepository),
+        update: (_, auth, events) => events!..syncSession(auth.userId),
       ),
       ChangeNotifierProvider(
         create: (_) => EventGuestController(deps.eventGuestRepository),

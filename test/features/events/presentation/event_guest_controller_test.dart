@@ -39,13 +39,20 @@ EventGuestBook _book() => EventGuestBook(
 /// Repository returning a guest book, with optional errors. A successful
 /// [respond] records the answer of [viewer] in the book it serves next.
 class _FakeGuestRepository implements EventGuestRepository {
-  _FakeGuestRepository({this.book, this.error, this.respondError});
+  _FakeGuestRepository({
+    this.book,
+    this.error,
+    this.respondError,
+    this.removeError,
+  });
 
   EventGuestBook? book;
   final Object? error;
   Object? respondError;
+  Object? removeError;
   final List<String> requestedEventIds = [];
   final List<(String, bool)> answers = [];
+  final List<(String, String)> removals = [];
 
   /// Who [respond] answers for.
   String viewer = 'inès';
@@ -83,6 +90,20 @@ class _FakeGuestRepository implements EventGuestRepository {
             ],
           );
   }
+
+  @override
+  Future<void> removeGuest(String eventId, String userId) async {
+    removals.add((eventId, userId));
+    if (removeError != null) throw removeError!;
+    final current = book ?? const EventGuestBook();
+    book = EventGuestBook(
+      organizer: current.organizer,
+      guests: [
+        for (final guest in current.guests)
+          if (guest.person.id != userId) guest,
+      ],
+    );
+  }
 }
 
 /// Repository whose responses are completed manually, to test stale loads.
@@ -101,6 +122,9 @@ class _DeferredGuestRepository implements EventGuestRepository {
 
   @override
   Future<void> respond(String eventId, {required bool attending}) async {}
+
+  @override
+  Future<void> removeGuest(String eventId, String userId) async {}
 }
 
 void main() {
@@ -287,6 +311,56 @@ void main() {
       deferred.pending['evt-1']!.complete(_book());
       await answering;
       expect(controller.answerOf('léa'), isTrue);
+    });
+  });
+
+  group('removeGuest', () {
+    test('removes the invitation and reloads the guest book', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+      await controller.loadFor(_event());
+
+      final failure = await controller.removeGuest('léa');
+
+      expect(failure, isNull);
+      expect(repository.removals, [('evt-1', 'léa')]);
+      expect(
+        controller.guests.map((guest) => guest.person.id),
+        isNot(contains('léa')),
+      );
+      expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
+      expect(controller.isRemoving, isFalse);
+      expect(controller.hasError, isFalse);
+    });
+
+    test('a refusal returns its message and keeps the guest list', () async {
+      final repository = _FakeGuestRepository(
+        book: _book(),
+        removeError: StateError('refusé'),
+      );
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+      await controller.loadFor(_event());
+
+      final failure = await controller.removeGuest('léa');
+
+      expect(failure, contains('refusé'));
+      expect(controller.hasError, isFalse);
+      expect(
+        controller.guests.map((guest) => guest.person.id),
+        contains('léa'),
+      );
+      expect(repository.requestedEventIds, ['evt-1']);
+    });
+
+    test('does nothing before an event is loaded', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = EventGuestController(repository);
+      addTearDown(controller.dispose);
+
+      expect(await controller.removeGuest('léa'), isNull);
+      expect(repository.removals, isEmpty);
     });
   });
 }

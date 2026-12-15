@@ -32,10 +32,15 @@ void main() {
     WidgetTester tester, {
     InviteOptions options = sampleInviteOptions,
     Object? sendFailure,
+    Object? selectionFailure,
+    InviteSelection selection = const InviteSelection(),
+    bool editing = false,
   }) async {
     repository = FakeEventInviteRepository(
       options: options,
       sendFailure: sendFailure,
+      selection: selection,
+      selectionFailure: selectionFailure,
     );
     closed = false;
     await tester.pumpWidget(
@@ -47,7 +52,7 @@ void main() {
             builder: (context) => Scaffold(
               body: TextButton(
                 onPressed: () async {
-                  await showEventInvitePage(context, _event);
+                  await showEventInvitePage(context, _event, editing: editing);
                   closed = true;
                 },
                 child: const Text('open'),
@@ -138,6 +143,62 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
+    expect(closed, isTrue);
+  });
+
+  testWidgets('edit mode pre-ticks the stored guests and saves changes', (
+    tester,
+  ) async {
+    await openPage(
+      tester,
+      editing: true,
+      selection: const InviteSelection(
+        friendIds: {'lea'},
+        circleIds: {'coloc'},
+      ),
+    );
+
+    expect(find.text('Modifier les invités'), findsOneWidget);
+    expect(find.text('Invités de Apéro'), findsOneWidget);
+    expect(find.text('Annuler'), findsOneWidget);
+    expect(find.text('Enregistrer'), findsOneWidget);
+    expect(repository.selectionLoadedFor, 'event-1');
+
+    await tester.tap(find.byKey(const ValueKey('invite-friend-lea')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('invite-friend-tom')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('invite-friend-tom')));
+    await tester.pump();
+    expect(find.text('Enregistrer (2)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('invite-send')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final call = repository.saved.single;
+    expect(call.eventId, 'event-1');
+    expect(call.initial.friendIds, {'lea'});
+    expect(call.next.friendIds, {'tom'});
+    expect(call.initial.circleIds, {'coloc'});
+    expect(call.next.circleIds, {'coloc'});
+    expect(closed, isTrue);
+  });
+
+  testWidgets('cancelling edit mode closes without saving', (tester) async {
+    await openPage(
+      tester,
+      editing: true,
+      selection: const InviteSelection(friendIds: {'lea'}),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('invite-friend-lea')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('invite-skip')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(repository.saved, isEmpty);
     expect(closed, isTrue);
   });
 }

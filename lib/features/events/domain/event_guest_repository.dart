@@ -20,4 +20,9 @@ abstract interface class EventGuestRepository {
   ///
   /// Throws [RsvpException] when the database refuses the answer.
   Future<void> respond(String eventId, {required bool attending});
+
+  /// Removes [userId]'s invitation from [eventId].
+  ///
+  /// The database only lets the event's organiser delete someone else's row.
+  Future<void> removeGuest(String eventId, String userId);
 }

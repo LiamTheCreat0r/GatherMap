@@ -1,5 +1,7 @@
 import '../../../models/circle.dart' as rows;
 import '../../../models/circle_member.dart' as rows;
+import '../../../models/event_circle.dart' as rows;
+import '../../../models/event_invitation.dart' as rows;
 import '../../../models/friend.dart' as rows;
 import '../../../models/profile.dart' as rows;
 import '../domain/invite_options.dart';
@@ -66,6 +68,23 @@ class EventInviteMapper {
     ]..sort((a, b) => _compareNames(a.displayName, b.displayName));
 
     return InviteOptions(friends: friends, circles: inviteCircles);
+  }
+
+  /// The existing invitations and circle shares of one event.
+  InviteSelection toSelection({
+    required List<rows.EventInvitation> invitations,
+    required List<rows.EventCircle> eventCircles,
+  }) {
+    return InviteSelection(
+      friendIds: {
+        for (final invitation in invitations)
+          if (invitation.userId.isNotEmpty) invitation.userId,
+      },
+      circleIds: {
+        for (final share in eventCircles)
+          if (share.circleId.isNotEmpty) share.circleId,
+      },
+    );
   }
 
   /// Full name when known, otherwise the username, otherwise a generic label.

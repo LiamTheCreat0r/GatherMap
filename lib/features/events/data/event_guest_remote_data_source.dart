@@ -38,6 +38,14 @@ class EventGuestRemoteDataSource {
     );
   }
 
+  /// Deletes [userId]'s invitation to [eventId].
+  Future<void> deleteInvitation(String eventId, String userId) async {
+    await client.event_invitation
+        .delete()
+        .eq(invitation.EventInvitation.c_eventId, eventId)
+        .eq(invitation.EventInvitation.c_userId, userId);
+  }
+
   /// Profiles whose ids are in [ids]. Returns an empty list for an empty input
   /// instead of issuing a query with an invalid `in` filter.
   Future<List<row.Profile>> fetchProfilesByIds(List<String> ids) async {

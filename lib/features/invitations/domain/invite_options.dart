@@ -60,3 +60,19 @@ class InviteOptions {
 
   bool get isEmpty => friends.isEmpty && circles.isEmpty;
 }
+
+/// The friends invited and circles shared with one event.
+///
+/// Used both to pre-tick the invite page when editing an existing event and
+/// to describe the state it should be saved in.
+class InviteSelection {
+  const InviteSelection({this.friendIds = const {}, this.circleIds = const {}});
+
+  /// User ids with an `event_invitation` row for the event.
+  final Set<String> friendIds;
+
+  /// Circle ids linked to the event through `event_circle`.
+  final Set<String> circleIds;
+
+  bool get isEmpty => friendIds.isEmpty && circleIds.isEmpty;
+}

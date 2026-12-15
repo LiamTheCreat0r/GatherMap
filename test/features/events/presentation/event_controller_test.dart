@@ -46,9 +46,8 @@ class _FakeEventRepository implements EventRepository {
   }
 
   @override
-  Future<Event?> fetchById(String id) => _guard(
-    () => events.where((event) => event.id == id).firstOrNull,
-  );
+  Future<Event?> fetchById(String id) =>
+      _guard(() => events.where((event) => event.id == id).firstOrNull);
 
   @override
   Future<Event> create(NewEvent draft) => _guard(() {
@@ -222,6 +221,37 @@ void main() {
       await controller.remove('gone');
 
       expect(repository.deletedId, 'gone');
+      expect(controller.events, isEmpty);
+    });
+
+    test('syncSession clears events when the account changes', () async {
+      final controller = EventController(
+        _FakeEventRepository(events: [_event('mine', DateTime(2026, 10, 20))]),
+      );
+      addTearDown(controller.dispose);
+      await controller.fetch();
+
+      controller.syncSession('user-a');
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.events, isEmpty);
+
+      controller.events = [_event('a-only', DateTime(2026, 10, 20))];
+      controller.syncSession('user-b');
+
+      expect(controller.events, isEmpty);
+    });
+
+    test('syncSession clears events on sign-out', () async {
+      final controller = EventController(
+        _FakeEventRepository(events: [_event('mine', DateTime(2026, 10, 20))]),
+      );
+      addTearDown(controller.dispose);
+      controller.syncSession('user-a');
+      await controller.fetch();
+      expect(controller.events, hasLength(1));
+
+      controller.syncSession(null);
+
       expect(controller.events, isEmpty);
     });
 
