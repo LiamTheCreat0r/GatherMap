@@ -29,6 +29,7 @@ import '../../features/events/domain/event_repository.dart';
 import '../../features/events/presentation/bring_list_controller.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
+import '../../features/events/presentation/event_type_filter.dart';
 import '../../features/friends/data/friend_mapper.dart';
 import '../../features/friends/data/friend_remote_data_source.dart';
 import '../../features/friends/data/friend_repository_impl.dart';
@@ -163,6 +164,9 @@ Widget buildProviderScope({
       ChangeNotifierProvider(
         create: (_) => EventController(deps.eventRepository),
       ),
+      // One filter for the map and the Events tab, so both show the same
+      // event types.
+      ChangeNotifierProvider(create: (_) => EventTypeFilter()),
       ChangeNotifierProvider(
         create: (_) => EventGuestController(deps.eventGuestRepository),
       ),

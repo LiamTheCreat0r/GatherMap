@@ -7,6 +7,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../events/domain/event.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
+import '../../events/presentation/widgets/event_type_filter_button.dart';
 import '../../invitations/presentation/event_invite_page.dart';
 import 'map_focus.dart';
 import 'widgets/map_widget.dart';
@@ -104,7 +105,11 @@ class _MapPageState extends State<MapPage> {
           children: [
             Column(
               children: [
-                const PageHeader(title: 'Carte', showLogo: true),
+                const PageHeader(
+                  title: 'Carte',
+                  showLogo: true,
+                  trailing: EventTypeFilterButton(),
+                ),
                 Expanded(
                   child: Map(
                     selectedEvent: _selectedEvent,
