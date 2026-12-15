@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../../../../core/error/describe_error.dart';
+import '../../../../core/logging/logs.dart';
 import '../../../../core/state/base_controller.dart';
 import '../domain/event.dart';
 import '../domain/event_guest.dart';
@@ -10,15 +13,34 @@ import '../domain/event_guest_repository.dart';
 /// One controller is shared by the app: [loadFor] replaces its contents when
 /// the user taps a different pin. A monotonically increasing token discards a
 /// slow response that lands after a newer event has already been requested.
+///
+/// While an event is loaded, the controller follows
+/// [EventGuestRepository.watchChanges] for it and reloads [refreshDelay] after
+/// a burst of changes, so answers and invitations from other people show up
+/// in the open sheet. The sheet calls [stopFollowing] when it closes.
 class EventGuestController extends BaseController {
-  EventGuestController(this._repository);
+  EventGuestController(
+    this._repository, {
+    this.refreshDelay = const Duration(milliseconds: 300),
+  });
 
   final EventGuestRepository _repository;
+
+  /// How long to wait after a realtime change before reloading.
+  final Duration refreshDelay;
 
   EventGuestBook _book = const EventGuestBook();
   String? _eventId;
   String? _ownerId;
   int _loadToken = 0;
+
+  /// The event [_changes] follows.
+  String? _followedId;
+  StreamSubscription<void>? _changes;
+  Timer? _refresh;
+
+  /// Whether realtime changes of the loaded event are being followed.
+  bool get isFollowing => _changes != null;
 
   /// The event whose guest book is loaded, if any.
   String? get eventId => _eventId;
@@ -56,7 +78,7 @@ class EventGuestController extends BaseController {
   /// [userId]'s answer to the loaded event; see [EventGuestBook.answerOf].
   bool? answerOf(String? userId) => _book.answerOf(userId);
 
-  /// Loads the guest book for [event].
+  /// Loads the guest book for [event] and follows its changes.
   ///
   /// Clears the previous event's data as soon as a different event is opened,
   /// so the sheet never flashes the wrong names while the query runs.
@@ -66,7 +88,72 @@ class EventGuestController extends BaseController {
       _book = const EventGuestBook();
     }
     _ownerId = event.ownerId;
+    _follow(event.id);
     return _load(event.id, event.ownerId);
+  }
+
+  /// Reloads the open sheet's guest book in the background — after a
+  /// realtime change, or when the app comes back to the foreground, where
+  /// changes may have been missed.
+  ///
+  /// Does nothing once the sheet has closed ([isFollowing] is false) or while
+  /// an answer or a removal is being saved, which reloads once it is done.
+  /// The reload is quiet: no loading state, and a failure keeps the guests
+  /// on screen rather than replacing them with an error. A success clears a
+  /// previous load error.
+  Future<void> refresh() async {
+    final eventId = _eventId;
+    final ownerId = _ownerId;
+    if (!isFollowing || eventId == null || ownerId == null) return;
+    if (_responding || _removing) return;
+    _refresh?.cancel();
+    // A load already running may have started before the change: replace it
+    // with one that shows its progress like the load it supersedes.
+    if (isLoading) return _load(eventId, ownerId);
+
+    final token = ++_loadToken;
+    try {
+      final loaded = await _repository.fetchForEvent(eventId, ownerId: ownerId);
+      if (token != _loadToken) return;
+      _book = loaded;
+      clearError();
+      notifySafely();
+    } on Object catch (error) {
+      Logs.warning('Could not reload the guests of $eventId', error);
+    }
+  }
+
+  /// Stops following the loaded event's changes, e.g. when the detail sheet
+  /// closes. The guest book stays until [clear] or the next [loadFor].
+  ///
+  /// Never notifies, so it is safe to call from a widget's `dispose`.
+  void stopFollowing() {
+    _refresh?.cancel();
+    _refresh = null;
+    unawaited(_changes?.cancel());
+    _changes = null;
+    _followedId = null;
+  }
+
+  void _follow(String eventId) {
+    if (_followedId == eventId && _changes != null) return;
+    stopFollowing();
+    _followedId = eventId;
+    _changes = _repository
+        .watchChanges(eventId)
+        .listen(
+          (_) => _scheduleRefresh(),
+          // The guest list still works without realtime; it reloads on
+          // resume, after the user's own changes and once the channel is
+          // joined again.
+          onError: (Object error) =>
+              Logs.warning('Realtime unavailable for guests', error),
+        );
+  }
+
+  void _scheduleRefresh() {
+    _refresh?.cancel();
+    _refresh = Timer(refreshDelay, () => unawaited(refresh()));
   }
 
   Future<void> _load(String eventId, String ownerId) {
@@ -148,12 +235,19 @@ class EventGuestController extends BaseController {
     return failure;
   }
 
-  /// Drops the loaded guest book, e.g. when the detail sheet closes.
+  /// Drops the loaded guest book and stops following its changes.
   void clear() {
+    stopFollowing();
     _loadToken++;
     _eventId = null;
     _ownerId = null;
     _book = const EventGuestBook();
     notifySafely();
+  }
+
+  @override
+  void dispose() {
+    stopFollowing();
+    super.dispose();
   }
 }

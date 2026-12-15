@@ -614,21 +614,8 @@ class _MapState extends State<Map> {
       });
     }
 
-    // A refresh can drop the event whose sheet is open; close it rather than
-    // leaving stale details on screen. Past events are not dropped: the
-    // selection stays pinned whatever its date.
-    final selected = widget.selectedEvent;
-    if (selected != null &&
-        !_sourceEvents.any((event) => event.id == selected.id)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final current = widget.selectedEvent;
-        if (current != null &&
-            !_sourceEvents.any((event) => event.id == current.id)) {
-          widget.onSelectedEventChanged?.call(null);
-        }
-      });
-    }
+    // An event dropped by a refresh (deleted, or no longer visible) closes its
+    // sheet in `MapPage`, which waits for a finished load and says why.
 
     return Stack(
       children: [

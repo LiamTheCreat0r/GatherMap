@@ -5,6 +5,7 @@ import '../../../core/theme/custom_colors.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../events/domain/event.dart';
+import '../../events/presentation/event_controller.dart';
 import '../../events/presentation/widgets/create_event_dialog.dart';
 import '../../events/presentation/widgets/event_detail_sheet.dart';
 import '../../invitations/presentation/event_invite_page.dart';
@@ -20,6 +21,12 @@ import 'widgets/map_widget.dart';
 /// A [focusRequest] (an event tapped in the Events tab) opens that event's
 /// sheet exactly like a pin tap, and the map moves its camera onto the pin.
 /// A newly created event is opened the same way.
+///
+/// The open sheet closes, with a snack bar, when a reload of [EventController]
+/// no longer finds its event: the organiser deleted it, or the user lost
+/// access (uninvited, or out of the circle it was shared with). When that
+/// happens while another tab is shown, the snack bar waits until the map is
+/// visible again.
 class MapPage extends StatefulWidget {
   const MapPage({
     super.key,
@@ -63,11 +70,55 @@ class _MapPageState extends State<MapPage> {
   /// one just created here.
   MapFocusRequest? _focus;
 
+  /// Read once so [dispose] can stop listening without a lookup.
+  late final EventController _events;
+
+  /// Whether the sheet closed because its event vanished and the user has
+  /// not been told yet: the map was hidden behind another tab.
+  bool _vanishedNotice = false;
+
   @override
   void initState() {
     super.initState();
     _focus = widget.focusRequest;
     _selectedEvent = _focus?.event;
+    _events = context.read<EventController>()..addListener(_closeVanishedEvent);
+  }
+
+  @override
+  void dispose() {
+    _events.removeListener(_closeVanishedEvent);
+    super.dispose();
+  }
+
+  /// Closes the sheet when its event is no longer among the loaded ones.
+  ///
+  /// Only a finished full load counts: before the first one (or while one
+  /// runs) a missing event may just not be there yet. The snack bar saying
+  /// why is shown by [build], once the map is visible.
+  void _closeVanishedEvent() {
+    final selected = _selectedEvent;
+    if (selected == null || !mounted) return;
+    if (!_events.hasLoaded || _events.isLoading) return;
+    if (_events.events.any((event) => event.id == selected.id)) return;
+    setState(() {
+      _selectedEvent = null;
+      _vanishedNotice = true;
+    });
+  }
+
+  /// Shows the pending "no longer available" snack bar once the map is the
+  /// visible tab; hidden tabs of the shell's `IndexedStack` report
+  /// themselves invisible through [Visibility.of].
+  void _showVanishedNotice(BuildContext context) {
+    if (!_vanishedNotice || !Visibility.of(context)) return;
+    _vanishedNotice = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Cet événement n’est plus disponible.')),
+      );
+    });
   }
 
   @override
@@ -77,6 +128,8 @@ class _MapPageState extends State<MapPage> {
     if (request != null && !identical(request, oldWidget.focusRequest)) {
       _focus = request;
       _selectedEvent = request.event;
+      // Another event is opening: the old one's notice is moot.
+      _vanishedNotice = false;
     }
   }
 
@@ -96,6 +149,7 @@ class _MapPageState extends State<MapPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<CustomColors>()!;
     final topInset = MediaQuery.paddingOf(context).top;
+    _showVanishedNotice(context);
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,

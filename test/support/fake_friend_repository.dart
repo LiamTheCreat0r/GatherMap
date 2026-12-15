@@ -9,7 +9,8 @@ import 'package:gathermap/features/friends/domain/person.dart';
 /// the pair's row; a blocked person cannot send a request to their blocker).
 ///
 /// [failNext] makes the next write throw, and [searchGate] holds searches
-/// until it completes, so a test can look at the in-flight state.
+/// until it completes, so a test can look at the in-flight state. [changes]
+/// fires a realtime signal.
 class FakeFriendRepository implements FriendRepository {
   FakeFriendRepository({
     List<Person> people = const [],
@@ -27,6 +28,10 @@ class FakeFriendRepository implements FriendRepository {
 
   Object? failNext;
   Completer<void>? searchGate;
+
+  /// Holds [fetchFriendships] (after it read the rows) until completed, so a
+  /// test can let a write overtake a reload.
+  Completer<void>? fetchGate;
 
   final List<String> searches = [];
   int fetchCount = 0;
@@ -65,7 +70,9 @@ class FakeFriendRepository implements FriendRepository {
   @override
   Future<List<Friendship>> fetchFriendships(String userId) async {
     fetchCount++;
-    return friendships.where((row) => row.involves(userId)).toList();
+    final rows = friendships.where((row) => row.involves(userId)).toList();
+    await fetchGate?.future;
+    return rows;
   }
 
   @override
@@ -140,6 +147,13 @@ class FakeFriendRepository implements FriendRepository {
     _maybeFail();
     blocks.remove((from, target));
   }
+
+  /// Fires a realtime signal, as if a row of `friend` or `blocked_user`
+  /// changed; `changes.hasListener` tells whether the controller follows.
+  final StreamController<void> changes = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> watchChanges() => changes.stream;
 }
 
 const me = Person(

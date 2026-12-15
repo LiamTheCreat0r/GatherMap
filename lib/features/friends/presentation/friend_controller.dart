@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/logging/logs.dart';
 import '../../../core/state/base_controller.dart';
 import '../domain/friend_repository.dart';
 import '../domain/friendship.dart';
@@ -10,13 +11,22 @@ import '../domain/person.dart';
 ///
 /// Follows the session like `ProfileController`: [syncSession] is called from
 /// the provider scope on every auth change and loads the user's friendships
-/// and blocks.
+/// and blocks. While someone is signed in it follows
+/// [FriendRepository.watchChanges] and quietly reloads the graph
+/// [refreshDelay] after a burst of changes, so requests, acceptances and
+/// unfriends made by other people show up without a refresh.
 /// Search results are kept apart from the graph, and [relationTo] combines the
 /// two to decide which action each result offers.
 class FriendController extends BaseController {
-  FriendController(this._repository);
+  FriendController(
+    this._repository, {
+    this.refreshDelay = const Duration(milliseconds: 300),
+  });
 
   final FriendRepository _repository;
+
+  /// How long to wait after a realtime change before reloading.
+  final Duration refreshDelay;
 
   /// Shortest query worth sending; shorter ones just clear the results.
   static const int minQueryLength = 2;
@@ -34,6 +44,8 @@ class FriendController extends BaseController {
   int _searchToken = 0;
   int _loadToken = 0;
   final Set<String> _busy = {};
+  StreamSubscription<void>? _changes;
+  Timer? _refresh;
 
   /// The signed-in user the graph belongs to, or `null` when signed out.
   String? get userId => _userId;
@@ -131,13 +143,54 @@ class FriendController extends BaseController {
     _searchToken++;
     _loadToken++;
     _busy.clear();
+    _stopFollowing();
 
     scheduleMicrotask(() {
       if (_userId != userId) return;
       clearError();
       notifySafely();
-      if (userId != null) unawaited(load());
+      if (userId != null) {
+        _follow();
+        unawaited(load());
+      }
     });
+  }
+
+  void _follow() {
+    _changes = _repository.watchChanges().listen(
+      (_) => _scheduleRefresh(),
+      // The graph still works without realtime; it reloads on resume, after
+      // the user's own actions and once the channel is joined again.
+      onError: (Object error) =>
+          Logs.warning('Realtime unavailable for friends', error),
+    );
+  }
+
+  void _scheduleRefresh() {
+    _refresh?.cancel();
+    _refresh = Timer(refreshDelay, () => unawaited(_reloadQuietly()));
+  }
+
+  void _stopFollowing() {
+    _refresh?.cancel();
+    _refresh = null;
+    unawaited(_changes?.cancel());
+    _changes = null;
+  }
+
+  @override
+  void dispose() {
+    _stopFollowing();
+    super.dispose();
+  }
+
+  /// Re-reads the graph in the background, e.g. when the app comes back to
+  /// the foreground, where realtime changes may have been missed. Unlike
+  /// [load] it shows no loading state and leaves [error] alone; see
+  /// [_reloadQuietly].
+  Future<void> refresh() {
+    _refresh?.cancel();
+    return _reloadQuietly();
   }
 
   /// Loads the user's friendships, their blocks, and who those people are.
@@ -236,8 +289,8 @@ class FriendController extends BaseController {
   /// Runs a write for [personId], marking it busy meanwhile.
   ///
   /// With [reloadOnFailure], a refused write re-reads the graph without
-  /// clearing the error: the usual cause is that the other person acted
-  /// first, and the buttons should catch up with that.
+  /// clearing the error (see [_reloadQuietly]): the usual cause is that the
+  /// other person acted first, and the buttons should catch up with that.
   Future<void> _act(
     String personId,
     Future<void> Function() operation, {
@@ -249,13 +302,19 @@ class FriendController extends BaseController {
     try {
       await runAction(operation);
     } finally {
+      // A reload that started before this write landed would undo it.
+      _loadToken++;
       _busy.remove(personId);
       notifySafely();
     }
-    if (reloadOnFailure && hasError) await _reloadKeepingError();
+    if (reloadOnFailure && hasError) await _reloadQuietly();
   }
 
-  Future<void> _reloadKeepingError() async {
+  /// Re-reads the graph without going through the loading state and without
+  /// clearing [error]: used after a refused write (the usual cause is that
+  /// the other person acted first) and for realtime changes, so a reload in
+  /// the background neither flickers nor hides a message on screen.
+  Future<void> _reloadQuietly() async {
     final me = _userId;
     if (me == null) return;
     final token = ++_loadToken;

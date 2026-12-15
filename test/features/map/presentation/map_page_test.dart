@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +20,7 @@ import 'package:gathermap/features/events/presentation/event_guest_controller.da
 import 'package:gathermap/features/events/presentation/widgets/event_detail_sheet.dart';
 import 'package:gathermap/features/invitations/domain/event_invite_repository.dart';
 import 'package:gathermap/features/invitations/presentation/event_invite_page.dart';
+import 'package:gathermap/features/map/presentation/map_focus.dart';
 import 'package:gathermap/features/map/presentation/map_page.dart';
 import 'package:gathermap/features/map/presentation/widgets/map_widget.dart'
     as map_widget;
@@ -57,7 +60,7 @@ class _NoEvents implements EventRepository {
   Future<void> delete(String id) async {}
 
   @override
-  Stream<List<Event>> watch() => const Stream.empty();
+  Stream<void> watchChanges(String userId) => const Stream.empty();
 }
 
 /// Inserts whatever the form submits, as the signed-in organiser's event.
@@ -75,6 +78,37 @@ class _CreatingEvents extends _NoEvents {
     latitude: draft.latitude,
     longitude: draft.longitude,
   );
+}
+
+/// Serves [events] and fires realtime signals through [changes].
+class _LiveEvents extends _NoEvents {
+  _LiveEvents(this.events);
+
+  List<Event> events;
+  final StreamController<void> changes = StreamController<void>.broadcast();
+
+  /// Holds every [fetch] until completed.
+  Completer<void>? fetchGate;
+
+  @override
+  Future<List<Event>> fetch({EventScope scope = EventScope.all}) async {
+    await fetchGate?.future;
+    return [...events];
+  }
+
+  @override
+  Stream<void> watchChanges(String userId) => changes.stream;
+}
+
+/// No guests; records which events' guest lists are followed.
+class _FollowedGuests extends _NoGuests {
+  final Map<String, StreamController<void>> changes = {};
+
+  StreamController<void> changesFor(String eventId) =>
+      changes.putIfAbsent(eventId, StreamController<void>.broadcast);
+
+  @override
+  Stream<void> watchChanges(String eventId) => changesFor(eventId).stream;
 }
 
 class _NoAddresses implements AddressSearch {
@@ -95,6 +129,9 @@ class _NoGuests implements EventGuestRepository {
 
   @override
   Future<void> removeGuest(String eventId, String userId) async {}
+
+  @override
+  Stream<void> watchChanges(String eventId) => const Stream.empty();
 }
 
 final _created = Event(
@@ -254,5 +291,126 @@ void main() {
       ),
     );
     expect(attend.onTap, isNull);
+  });
+
+  group('an open event that disappears', () {
+    Future<({_LiveEvents repository, _FollowedGuests guests})> pumpOpen(
+      WidgetTester tester, {
+      List<Event>? stored,
+      Completer<void>? fetchGate,
+      ValueNotifier<int>? tab,
+    }) async {
+      final repository = _LiveEvents(stored ?? [_created])
+        ..fetchGate = fetchGate;
+      final events = EventController(repository, refreshDelay: Duration.zero)
+        ..syncSession('me');
+      addTearDown(events.dispose);
+      final guestRepository = _FollowedGuests();
+      final guests = EventGuestController(guestRepository);
+      addTearDown(guests.dispose);
+      final page = MapPage(focusRequest: MapFocusRequest(_created));
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: events),
+            ChangeNotifierProvider.value(value: guests),
+          ],
+          child: MaterialApp(
+            theme: AppThemes.darkTheme,
+            // With [tab], the page sits in an IndexedStack like the shell's,
+            // next to another tab.
+            home: tab == null
+                ? page
+                : Scaffold(
+                    body: ValueListenableBuilder<int>(
+                      valueListenable: tab,
+                      builder: (context, index, _) => IndexedStack(
+                        index: index,
+                        children: [page, const Text('Autre onglet')],
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return (repository: repository, guests: guestRepository);
+    }
+
+    testWidgets('stays open while the event is still there', (tester) async {
+      final (:repository, :guests) = await pumpOpen(tester);
+      expect(find.byType(EventDetailSheet), findsOneWidget);
+      expect(guests.changesFor('created-id').hasListener, isTrue);
+
+      repository.changes.add(null);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(EventDetailSheet), findsOneWidget);
+    });
+
+    testWidgets('stays open until a load has finished', (tester) async {
+      final gate = Completer<void>();
+      final (:repository, guests: _) = await pumpOpen(
+        tester,
+        stored: const [],
+        fetchGate: gate,
+      );
+
+      // Nothing loaded yet: an empty list says nothing about the event.
+      expect(find.byType(EventDetailSheet), findsOneWidget);
+
+      gate.complete();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repository.events, isEmpty);
+      expect(find.byType(EventDetailSheet), findsNothing);
+    });
+
+    testWidgets('closes with a snack bar once a reload drops it', (
+      tester,
+    ) async {
+      final (:repository, :guests) = await pumpOpen(tester);
+
+      // Deleted by the organiser, or the user was uninvited.
+      repository.events = const [];
+      repository.changes.add(null);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(EventDetailSheet), findsNothing);
+      expect(map(tester).selectedEvent, isNull);
+      expect(find.text('Cet événement n’est plus disponible.'), findsOneWidget);
+      // Closing the sheet stopped following its guest list.
+      expect(guests.changesFor('created-id').hasListener, isFalse);
+    });
+
+    testWidgets('on another tab, the snack bar waits for the map', (
+      tester,
+    ) async {
+      final tab = ValueNotifier(0);
+      addTearDown(tab.dispose);
+      final (:repository, guests: _) = await pumpOpen(tester, tab: tab);
+      tab.value = 1;
+      await tester.pump();
+
+      repository.events = const [];
+      repository.changes.add(null);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(EventDetailSheet, skipOffstage: false), findsNothing);
+      expect(
+        find.text('Cet événement n’est plus disponible.', skipOffstage: false),
+        findsNothing,
+      );
+
+      tab.value = 0;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Cet événement n’est plus disponible.'), findsOneWidget);
+    });
   });
 }

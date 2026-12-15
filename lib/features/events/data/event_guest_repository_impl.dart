@@ -45,4 +45,7 @@ class SupabaseEventGuestRepository implements EventGuestRepository {
   @override
   Future<void> removeGuest(String eventId, String userId) =>
       _source.deleteInvitation(eventId, userId);
+
+  @override
+  Stream<void> watchChanges(String eventId) => _source.watchChanges(eventId);
 }

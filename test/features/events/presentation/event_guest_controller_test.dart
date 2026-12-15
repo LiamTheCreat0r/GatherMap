@@ -47,7 +47,7 @@ class _FakeGuestRepository implements EventGuestRepository {
   });
 
   EventGuestBook? book;
-  final Object? error;
+  Object? error;
   Object? respondError;
   Object? removeError;
   final List<String> requestedEventIds = [];
@@ -104,6 +104,16 @@ class _FakeGuestRepository implements EventGuestRepository {
       ],
     );
   }
+
+  /// Realtime signals per event id; `hasListener` tells whether the
+  /// controller follows that event.
+  final Map<String, StreamController<void>> changes = {};
+
+  StreamController<void> changesFor(String eventId) =>
+      changes.putIfAbsent(eventId, StreamController<void>.broadcast);
+
+  @override
+  Stream<void> watchChanges(String eventId) => changesFor(eventId).stream;
 }
 
 /// Repository whose responses are completed manually, to test stale loads.
@@ -125,6 +135,9 @@ class _DeferredGuestRepository implements EventGuestRepository {
 
   @override
   Future<void> removeGuest(String eventId, String userId) async {}
+
+  @override
+  Stream<void> watchChanges(String eventId) => const Stream.empty();
 }
 
 void main() {
@@ -363,4 +376,174 @@ void main() {
       expect(repository.removals, isEmpty);
     });
   });
+
+  group('realtime', () {
+    EventGuestController controllerFor(_FakeGuestRepository repository) {
+      final controller = EventGuestController(
+        repository,
+        refreshDelay: Duration.zero,
+      );
+      addTearDown(controller.dispose);
+      return controller;
+    }
+
+    test('loadFor follows the event and a change reloads it', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+      expect(repository.changesFor('evt-1').hasListener, isTrue);
+      expect(controller.isFollowing, isTrue);
+
+      repository.book = _book().withAnswer('inès', true);
+      repository.changesFor('evt-1').add(null);
+      await _settle();
+
+      expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
+      expect(controller.answerOf('inès'), isTrue);
+    });
+
+    test('reloading the same event keeps one subscription', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+      await controller.loadFor(_event());
+
+      repository.changesFor('evt-1').add(null);
+      await _settle();
+
+      expect(repository.requestedEventIds, ['evt-1', 'evt-1', 'evt-1']);
+    });
+
+    test('opening another event follows that one instead', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+      await controller.loadFor(_event(id: 'evt-2'));
+
+      expect(repository.changesFor('evt-1').hasListener, isFalse);
+      expect(repository.changesFor('evt-2').hasListener, isTrue);
+    });
+
+    test('stopFollowing and clear close the subscription', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+
+      controller.stopFollowing();
+      expect(repository.changesFor('evt-1').hasListener, isFalse);
+      expect(controller.isFollowing, isFalse);
+      // The guest book stays for the sheet that is closing.
+      expect(controller.guests, isNotEmpty);
+
+      await controller.loadFor(_event());
+      expect(repository.changesFor('evt-1').hasListener, isTrue);
+      controller.clear();
+      expect(repository.changesFor('evt-1').hasListener, isFalse);
+    });
+
+    test('no reload while an answer is being saved', () async {
+      final repository = _FakeGuestRepository(book: _book())
+        ..respondGate = Completer<void>();
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+
+      final pending = controller.respond(userId: 'inès', attending: true);
+      repository.changesFor('evt-1').add(null);
+      await _settle();
+      expect(repository.requestedEventIds, ['evt-1']);
+      expect(controller.answerOf('inès'), isTrue);
+
+      repository.respondGate!.complete();
+      await pending;
+      expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
+    });
+
+    test('refresh reloads the loaded event, or nothing', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+
+      await controller.refresh();
+      expect(repository.requestedEventIds, isEmpty);
+
+      await controller.loadFor(_event());
+      await controller.refresh();
+      expect(repository.requestedEventIds, ['evt-1', 'evt-1']);
+    });
+
+    test('refresh does nothing once the sheet has closed', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+
+      controller.stopFollowing();
+      await controller.refresh();
+
+      expect(repository.requestedEventIds, ['evt-1']);
+    });
+
+    test('refresh does nothing while an answer is being saved', () async {
+      final repository = _FakeGuestRepository(book: _book())
+        ..respondGate = Completer<void>();
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+
+      final pending = controller.respond(userId: 'inès', attending: true);
+      await controller.refresh();
+      expect(repository.requestedEventIds, ['evt-1']);
+
+      repository.respondGate!.complete();
+      await pending;
+    });
+
+    test('a background reload shows no loading state', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+      final statuses = <ControllerStatus>[];
+      controller.addListener(() => statuses.add(controller.status));
+
+      repository.book = _book().withAnswer('inès', true);
+      repository.changesFor('evt-1').add(null);
+      await _settle();
+
+      expect(controller.answerOf('inès'), isTrue);
+      expect(statuses, isNot(contains(ControllerStatus.loading)));
+    });
+
+    test('a failed background reload keeps the guests on screen', () async {
+      final repository = _FakeGuestRepository(book: _book());
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+
+      repository.error = StateError('offline');
+      repository.changesFor('evt-1').add(null);
+      await _settle();
+
+      expect(controller.hasError, isFalse);
+      expect(controller.guests, hasLength(4));
+    });
+
+    test('a successful background reload clears a load error', () async {
+      final repository = _FakeGuestRepository(
+        book: _book(),
+        error: StateError('offline'),
+      );
+      final controller = controllerFor(repository);
+      await controller.loadFor(_event());
+      expect(controller.hasError, isTrue);
+
+      repository.error = null;
+      await controller.refresh();
+
+      expect(controller.hasError, isFalse);
+      expect(controller.guests, hasLength(4));
+    });
+  });
+}
+
+/// Lets a realtime signal's reload finish.
+Future<void> _settle() async {
+  for (var i = 0; i < 5; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
 }
