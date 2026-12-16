@@ -68,6 +68,13 @@ dependencies:
     # remembers the light/dark choice made on the account page across launches
     shared_preferences: ^2.5.6
 
+    # native "Continuer avec Google/Apple" sheets; their ID token goes to
+    # Supabase's signInWithIdToken (lib/features/auth/data/). crypto hashes the
+    # Apple nonce.
+    google_sign_in: ^7.2.0
+    sign_in_with_apple: ^8.2.0
+    crypto: ^3.0.8
+
 dev_dependencies:
     flutter_test:
         sdk: flutter
