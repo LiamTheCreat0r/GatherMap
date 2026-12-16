@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/supabase/supabase_service.dart';
+import '../../features/auth/data/device_native_sign_in.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/chats/data/chat_mapper.dart';
 import '../../features/chats/data/chat_remote_data_source.dart';
@@ -51,8 +52,10 @@ class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
   /// [eventInviteRepository], [friendRepository], [chatRepository] and
   /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
-  /// on in-memory fakes.
+  /// on in-memory fakes. [nativeSignIn] replaces the device's Google/Apple
+  /// sheets.
   AppDependencies({
+    NativeSignIn? nativeSignIn,
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
@@ -61,7 +64,8 @@ class AppDependencies {
     FriendRepository? friendRepository,
     ChatRepository? chatRepository,
     CircleRepository? circleRepository,
-  }) : _service = service ?? SupabaseService() {
+  }) : _service = service ?? SupabaseService(),
+       nativeSignIn = nativeSignIn ?? DeviceNativeSignIn() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -108,6 +112,11 @@ class AppDependencies {
 
   final SupabaseService _service;
 
+  /// The device's own Google and Apple sign-in sheets. Builds without the
+  /// Google client ids, and platforms without a sheet, fall back to the
+  /// browser.
+  final NativeSignIn nativeSignIn;
+
   /// The events feature's data contract, implemented over Supabase.
   late final EventRepository eventRepository;
 
@@ -149,7 +158,9 @@ Widget buildProviderScope({
       Provider<EventInviteRepository>.value(value: deps.eventInviteRepository),
       Provider<ChatRepository>.value(value: deps.chatRepository),
       Provider<CircleRepository>.value(value: deps.circleRepository),
-      ChangeNotifierProvider(create: (_) => AuthController()),
+      ChangeNotifierProvider(
+        create: (_) => AuthController(nativeSignIn: deps.nativeSignIn),
+      ),
 
       // The profile cache is not per-table: it follows the session, so it is a
       // proxy over AuthController — `syncSession` loads the row on a sign-in
