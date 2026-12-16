@@ -53,6 +53,71 @@ class ChatRemoteDataSource {
     await client.from(ChatColumns.messageTable).insert(payload);
   }
 
+  /// The `poll`, `poll_option` and `poll_vote` rows of [chatId].
+  Future<
+    ({
+      List<Map<String, dynamic>> polls,
+      List<Map<String, dynamic>> options,
+      List<Map<String, dynamic>> votes,
+    })
+  >
+  fetchPollRows(String chatId) async {
+    final rows = await Future.wait([
+      for (final table in const [
+        ChatColumns.pollTable,
+        ChatColumns.pollOptionTable,
+        ChatColumns.pollVoteTable,
+      ])
+        client.from(table).select().eq(ChatColumns.chatId, chatId),
+    ]);
+    return (polls: rows[0], options: rows[1], votes: rows[2]);
+  }
+
+  Future<void> createPoll(Map<String, dynamic> params) async {
+    await client.rpc(ChatColumns.createPollFunction, params: params);
+  }
+
+  Future<void> votePoll(String pollId, List<String> optionIds) async {
+    await client.rpc(
+      ChatColumns.votePollFunction,
+      params: {ChatColumns.targetPoll: pollId, ChatColumns.choices: optionIds},
+    );
+  }
+
+  Future<void> closePoll(String pollId) async {
+    await client.rpc(
+      ChatColumns.closePollFunction,
+      params: {ChatColumns.targetPoll: pollId},
+    );
+  }
+
+  /// Signals when a poll of [chatId] is posted, voted on or closed: every
+  /// vote and the closing touch the `poll` row. A deleted poll goes with its
+  /// message, which the thread stream already reports.
+  Stream<void> watchPollChanges(String chatId) {
+    final filter = PostgresChangeFilter(
+      type: PostgresChangeFilterType.eq,
+      column: ChatColumns.chatId,
+      value: chatId,
+    );
+    return realtimeSignals(
+      () => client,
+      name: 'chat-polls-$chatId',
+      changes: [
+        (
+          table: ChatColumns.pollTable,
+          event: PostgresChangeEvent.insert,
+          filter: filter,
+        ),
+        (
+          table: ChatColumns.pollTable,
+          event: PostgresChangeEvent.update,
+          filter: filter,
+        ),
+      ],
+    );
+  }
+
   Future<void> upsertRead({
     required String chatId,
     required String userId,

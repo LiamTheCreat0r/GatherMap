@@ -6,7 +6,9 @@ import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/chats/data/chat_mapper.dart';
 import '../../features/chats/data/chat_remote_data_source.dart';
 import '../../features/chats/data/chat_repository_impl.dart';
+import '../../features/chats/data/giphy_gif_search.dart';
 import '../../features/chats/domain/chat_repository.dart';
+import '../../features/chats/domain/gif.dart';
 import '../../features/chats/presentation/chat_list_controller.dart';
 import '../../features/circles/data/circle_mapper.dart';
 import '../../features/circles/data/circle_remote_data_source.dart';
@@ -51,7 +53,7 @@ class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
   /// [eventInviteRepository], [friendRepository], [chatRepository] and
   /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
-  /// on in-memory fakes.
+  /// on in-memory fakes. [gifSearch] replaces GIPHY.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
@@ -61,7 +63,9 @@ class AppDependencies {
     FriendRepository? friendRepository,
     ChatRepository? chatRepository,
     CircleRepository? circleRepository,
-  }) : _service = service ?? SupabaseService() {
+    GifSearch? gifSearch,
+  }) : _service = service ?? SupabaseService(),
+       gifSearch = gifSearch ?? GiphyGifSearch.fromEnvironment() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -129,6 +133,10 @@ class AppDependencies {
   /// Creating and managing circles.
   late final CircleRepository circleRepository;
 
+  /// GIF search for the chat composer; `null` (no GIFs offered) when
+  /// `GIPHY_API_KEY` is not set at build time.
+  final GifSearch? gifSearch;
+
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
 }
@@ -149,6 +157,7 @@ Widget buildProviderScope({
       Provider<EventInviteRepository>.value(value: deps.eventInviteRepository),
       Provider<ChatRepository>.value(value: deps.chatRepository),
       Provider<CircleRepository>.value(value: deps.circleRepository),
+      Provider<GifSearch?>.value(value: deps.gifSearch),
       ChangeNotifierProvider(create: (_) => AuthController()),
 
       // The profile cache is not per-table: it follows the session, so it is a

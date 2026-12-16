@@ -2,9 +2,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/chat_message.dart';
 import '../domain/chat_summary.dart';
+import '../domain/gif.dart';
+import '../domain/poll.dart';
 
 /// Table, column and function names of the chat schema
-/// (`supabase/migrations/20261211090000_circles_and_chat.sql`).
+/// (`supabase/migrations/20261211090000_circles_and_chat.sql`, polls and
+/// GIFs in `20261216120000_chat_polls_and_gifs.sql`).
 ///
 /// The data layer reads these tables as raw maps, so it does not depend on
 /// the generated `Chat` row (which still has the old `friend_id` until the
@@ -25,6 +28,29 @@ abstract final class ChatColumns {
   static const content = 'content';
   static const createdAt = 'created_at';
   static const lastReadAt = 'last_read_at';
+  static const messageKind = 'kind';
+  static const image = 'image';
+
+  // Polls.
+  static const pollTable = 'poll';
+  static const pollOptionTable = 'poll_option';
+  static const pollVoteTable = 'poll_vote';
+  static const createPollFunction = 'create_poll';
+  static const votePollFunction = 'vote_poll';
+  static const closePollFunction = 'close_poll';
+  static const messageId = 'message_id';
+  static const authorId = 'author_id';
+  static const question = 'question';
+  static const allowsMultiple = 'allows_multiple';
+  static const closedAt = 'closed_at';
+  static const pollId = 'poll_id';
+  static const optionId = 'option_id';
+  static const position = 'position';
+  static const label = 'label';
+  static const targetChat = 'target_chat';
+  static const targetPoll = 'target_poll';
+  static const options = 'options';
+  static const choices = 'choices';
 
   // chat_summaries() output.
   static const kind = 'kind';
@@ -99,6 +125,13 @@ class ChatMapper {
     Map<String, String> names = const {},
   }) {
     final senderId = data[ChatColumns.senderId] as String? ?? '';
+    final image = data[ChatColumns.image] as String?;
+    final kind = switch (data[ChatColumns.messageKind]) {
+      'gif' when image != null && GifRules.isAllowedUrl(image) =>
+        MessageKind.gif,
+      'poll' => MessageKind.poll,
+      _ => MessageKind.text,
+    };
     return ChatMessage(
       id: data[ChatColumns.id] as String? ?? '',
       chatId: data[ChatColumns.chatId] as String? ?? '',
@@ -106,8 +139,89 @@ class ChatMapper {
       senderName: names[senderId] ?? '',
       content: data[ChatColumns.content] as String? ?? '',
       sentAt: _date(data[ChatColumns.createdAt]) ?? DateTime.now(),
+      kind: kind,
+      gifUrl: kind == MessageKind.gif ? image : null,
     );
   }
+
+  Map<String, dynamic> toGifInsert({
+    required String chatId,
+    required String senderId,
+    required Gif gif,
+  }) => {
+    ChatColumns.chatId: chatId,
+    ChatColumns.senderId: senderId,
+    ChatColumns.messageKind: 'gif',
+    ChatColumns.image: gif.url,
+  };
+
+  /// The polls of one chat from its `poll`, `poll_option` and `poll_vote`
+  /// rows. Options and votes of an unknown poll are ignored.
+  List<Poll> toPolls({
+    required List<Map<String, dynamic>> polls,
+    required List<Map<String, dynamic>> options,
+    required List<Map<String, dynamic>> votes,
+  }) {
+    final optionsByPoll = <String, List<Map<String, dynamic>>>{};
+    for (final option in options) {
+      final pollId = option[ChatColumns.pollId];
+      if (pollId is String) {
+        optionsByPoll.putIfAbsent(pollId, () => []).add(option);
+      }
+    }
+    for (final list in optionsByPoll.values) {
+      list.sort(
+        (a, b) => _int(
+          a[ChatColumns.position],
+        ).compareTo(_int(b[ChatColumns.position])),
+      );
+    }
+    final votesByOption = <String, Set<String>>{};
+    for (final vote in votes) {
+      final optionId = vote[ChatColumns.optionId];
+      final userId = vote[ChatColumns.userId];
+      if (optionId is String && userId is String) {
+        votesByOption.putIfAbsent(optionId, () => {}).add(userId);
+      }
+    }
+
+    return [
+      for (final data in polls)
+        if (data[ChatColumns.id] case final String id)
+          Poll(
+            id: id,
+            messageId: data[ChatColumns.messageId] as String? ?? '',
+            chatId: data[ChatColumns.chatId] as String? ?? '',
+            authorId: data[ChatColumns.authorId] as String? ?? '',
+            question: data[ChatColumns.question] as String? ?? '',
+            allowsMultiple: data[ChatColumns.allowsMultiple] == true,
+            closedAt: _date(data[ChatColumns.closedAt]),
+            options: [
+              for (final option in optionsByPoll[id] ?? const [])
+                PollOption(
+                  id: option[ChatColumns.id] as String? ?? '',
+                  label: option[ChatColumns.label] as String? ?? '',
+                ),
+            ],
+            votes: {
+              for (final option in optionsByPoll[id] ?? const [])
+                if (option[ChatColumns.id] case final String optionId)
+                  optionId: {...?votesByOption[optionId]},
+            },
+          ),
+    ];
+  }
+
+  /// Arguments of `create_poll`.
+  Map<String, dynamic> toCreatePollParams({
+    required String chatId,
+    required PollDraft draft,
+  }) => {
+    ChatColumns.targetChat: chatId,
+    ChatColumns.question: draft.cleanQuestion,
+    ChatColumns.options: draft.cleanOptions,
+    ChatColumns.allowsMultiple: draft.allowsMultiple,
+  };
 
   Map<String, dynamic> toMessageInsert({
     required String chatId,
@@ -141,11 +255,36 @@ class ChatMapper {
         'Le message doit faire entre 1 et 2000 caractères.',
       ),
       'PGRST202' => const ChatException(
-        'La messagerie n’est pas encore disponible sur le serveur.',
+        'Cette fonction n’est pas encore disponible sur le serveur.',
       ),
+      'P0001' => _pollError(error.message),
       _ => error,
     };
   }
+
+  static Object _pollError(String message) => ChatException(
+    switch (message) {
+      'poll_not_participant' => 'Vous ne participez plus à cette conversation.',
+      'poll_closed' => 'Ce sondage est clos.',
+      'poll_single_choice' => 'Ce sondage n’accepte qu’une seule réponse.',
+      'poll_invalid_choice' => 'Cette réponse n’existe plus.',
+      'poll_not_author' => 'Seul l’auteur du sondage peut le clore.',
+      'poll_invalid_question' =>
+        'La question doit faire entre 1 et ${PollRules.maxQuestionLength} '
+            'caractères.',
+      'poll_invalid_options' =>
+        'Proposez entre ${PollRules.minOptions} et ${PollRules.maxOptions} '
+            'réponses différentes.',
+      _ => 'Action refusée par le serveur.',
+    },
+  );
+
+  static int _int(Object? value) => switch (value) {
+    final int number => number,
+    final num number => number.toInt(),
+    final String text => int.tryParse(text) ?? 0,
+    _ => 0,
+  };
 
   static DateTime? _date(Object? value) => switch (value) {
     final DateTime date => date.toLocal(),

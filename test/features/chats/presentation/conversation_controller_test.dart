@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gathermap/features/chats/domain/chat_message.dart';
+import 'package:gathermap/features/chats/domain/gif.dart';
+import 'package:gathermap/features/chats/domain/poll.dart';
 import 'package:gathermap/features/chats/presentation/conversation_controller.dart';
 
 import '../../../support/fake_chat_repository.dart';
@@ -20,6 +22,7 @@ ConversationController _controller(
     repository,
     userId: 'me',
     onRead: onRead,
+    refreshDelay: Duration.zero,
   );
   addTearDown(controller.dispose);
   return controller;
@@ -117,5 +120,190 @@ void main() {
 
     expect(controller.isMissing, isTrue);
     expect(controller.chatId, isNull);
+  });
+
+  group('polls', () {
+    ChatMessage pollMessage() => ChatMessage(
+      id: 'm-poll',
+      chatId: 'chat-1',
+      senderId: 'lea',
+      content: 'Où ?',
+      sentAt: DateTime(2026, 12, 10, 9),
+      kind: MessageKind.poll,
+    );
+
+    Poll poll({bool multiple = false, DateTime? closedAt}) => Poll(
+      id: 'p1',
+      messageId: 'm-poll',
+      chatId: 'chat-1',
+      authorId: 'lea',
+      question: 'Où ?',
+      allowsMultiple: multiple,
+      closedAt: closedAt,
+      options: const [
+        PollOption(id: 'a', label: 'Plage'),
+        PollOption(id: 'b', label: 'Parc'),
+      ],
+      votes: const {
+        'a': {'lea'},
+        'b': {},
+      },
+    );
+
+    FakeChatRepository repositoryWith(Poll poll) => FakeChatRepository(
+      messages: {
+        'chat-1': [pollMessage()],
+      },
+      polls: {
+        'chat-1': [poll],
+      },
+    );
+
+    test('a poll message loads the polls of the chat', () async {
+      final controller = _controller(repositoryWith(poll()));
+      controller.open('chat-1');
+      await _settle();
+
+      expect(controller.pollFor('m-poll')?.votesFor('a'), 1);
+    });
+
+    test('voting moves a single choice and saves it', () async {
+      final repository = repositoryWith(poll());
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      expect(await controller.vote('p1', 'a'), isNull);
+      expect(controller.pollFor('m-poll')!.choicesOf('me'), {'a'});
+      expect(await controller.vote('p1', 'b'), isNull);
+      await _settle();
+
+      expect(controller.pollFor('m-poll')!.choicesOf('me'), {'b'});
+      expect(repository.polls['chat-1']!.single.choicesOf('me'), {'b'});
+      expect(controller.pollFor('m-poll')!.votesFor('a'), 1);
+    });
+
+    test('a multiple-choice poll keeps every pick', () async {
+      final controller = _controller(repositoryWith(poll(multiple: true)));
+      controller.open('chat-1');
+      await _settle();
+
+      await controller.vote('p1', 'a');
+      await controller.vote('p1', 'b');
+      await _settle();
+
+      expect(controller.pollFor('m-poll')!.choicesOf('me'), {'a', 'b'});
+    });
+
+    test('a refused vote is rolled back and explained', () async {
+      final repository = repositoryWith(poll());
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      repository.failNext = const ChatException('Ce sondage est clos.');
+      final failure = await controller.vote('p1', 'b');
+      await _settle();
+
+      expect(failure, 'Ce sondage est clos.');
+      expect(controller.pollFor('m-poll')!.choicesOf('me'), isEmpty);
+    });
+
+    test('a closed poll takes no vote', () async {
+      final repository = repositoryWith(poll(closedAt: DateTime(2026)));
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      expect(await controller.vote('p1', 'a'), isNull);
+      expect(controller.pollFor('m-poll')!.choicesOf('me'), isEmpty);
+    });
+
+    test('someone else\'s vote reloads the poll', () async {
+      final repository = repositoryWith(poll());
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      final list = repository.polls['chat-1']!;
+      list[0] = list[0].withChoices('tom', {'b'});
+      repository.pollChanges.add(null);
+      await _settle();
+
+      expect(controller.pollFor('m-poll')!.votesFor('b'), 1);
+    });
+
+    test('only the author closes; a refusal comes back as a message', () async {
+      final repository = repositoryWith(poll());
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      final failure = await controller.closePoll('p1');
+      await _settle();
+
+      expect(failure, contains('auteur'));
+      expect(controller.pollFor('m-poll')!.isClosed, isFalse);
+    });
+
+    test('createPoll posts the poll into the thread', () async {
+      final repository = FakeChatRepository();
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      final posted = await controller.createPoll(
+        const PollDraft(
+          question: 'Pizza ?',
+          options: ['Oui', 'Non'],
+          allowsMultiple: true,
+        ),
+      );
+      await _settle();
+
+      expect(posted, isTrue);
+      final message = controller.messages.single;
+      expect(message.kind, MessageKind.poll);
+      final created = controller.pollFor(message.id)!;
+      expect(created.allowsMultiple, isTrue);
+      expect(created.isAuthor('me'), isTrue);
+      expect(await controller.closePoll(created.id), isNull);
+      await _settle();
+      expect(controller.pollFor(message.id)!.isClosed, isTrue);
+    });
+
+    test('an invalid draft is refused before reaching the server', () async {
+      final repository = FakeChatRepository();
+      final controller = _controller(repository);
+      controller.open('chat-1');
+      await _settle();
+
+      final posted = await controller.createPoll(
+        const PollDraft(question: 'Pizza ?', options: ['Oui']),
+      );
+
+      expect(posted, isFalse);
+      expect(controller.sendError, contains('au moins'));
+      expect(repository.polls, isEmpty);
+    });
+  });
+
+  test('sendGif posts a GIF message', () async {
+    final repository = FakeChatRepository();
+    final controller = _controller(repository);
+    controller.open('chat-1');
+    await _settle();
+
+    const gif = Gif(
+      id: 'g',
+      url: 'https://media.giphy.com/media/g/200w.gif',
+      previewUrl: 'https://media.giphy.com/media/g/200w_d.gif',
+    );
+    expect(await controller.sendGif(gif), isTrue);
+    await _settle();
+
+    expect(repository.sentGifs.single.gif.url, gif.url);
+    expect(controller.messages.single.kind, MessageKind.gif);
+    expect(controller.messages.single.gifUrl, gif.url);
   });
 }
