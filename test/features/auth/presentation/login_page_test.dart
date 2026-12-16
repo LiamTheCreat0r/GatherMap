@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:gathermap/features/auth/presentation/email_sign_in_page.dart';
 import 'package:gathermap/features/auth/presentation/login_page.dart';
 
 import '../../../support/auth_harness.dart';
+import '../../../support/fake_native_sign_in.dart';
 
 Widget _app(AuthController auth) =>
     ChangeNotifierProvider<AuthController>.value(
@@ -116,5 +119,86 @@ void main() {
     expect(find.text('Nouvel e-mail de confirmation envoyé.'), findsOneWidget);
     // Still waiting: the new link replaces the previous one.
     expect(auth.awaitingEmailConfirmation, isTrue);
+  });
+
+  testWidgets('the buttons wait while the native Google sheet is open, then '
+      'the session arrives', (WidgetTester tester) async {
+    final native = FakeNativeSignIn()
+      ..pending = Completer<SocialCredential?>();
+    final auth = await authController(
+      (request) async => jsonResponse(sessionJson()),
+      nativeSignIn: native,
+    );
+    auth.setSessionForTest(null);
+
+    await tester.pumpWidget(_app(auth));
+    await tester.pump();
+
+    await tester.tap(find.text('Continuer avec Google'));
+    await tester.pump();
+
+    expect(native.requested, [SocialProvider.google]);
+    // Both social buttons show a spinner (and ignore taps) meanwhile.
+    expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+
+    native.pending!.complete(
+      const SocialCredential(idToken: 'google-id-token'),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(auth.isSignedIn, isTrue);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('a native sign-in failure shows its message', (
+    WidgetTester tester,
+  ) async {
+    final auth = await authController(
+      (request) async => jsonResponse(sessionJson()),
+      nativeSignIn: FakeNativeSignIn(
+        result: (_) => throw const SocialSignInException(
+          'La connexion avec Apple a échoué. Réessayez.',
+        ),
+      ),
+    );
+    auth.setSessionForTest(null);
+
+    await tester.pumpWidget(_app(auth));
+    await tester.pump();
+
+    await tester.tap(find.text('Continuer avec Apple'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // In a snack bar, and under the buttons like the other failures here.
+    const message = 'La connexion avec Apple a échoué. Réessayez.';
+    expect(
+      find.descendant(of: find.byType(SnackBar), matching: find.text(message)),
+      findsOneWidget,
+    );
+    expect(find.text(message), findsNWidgets(2));
+    expect(auth.isSignedIn, isFalse);
+  });
+
+  testWidgets('closing the native sheet shows nothing', (
+    WidgetTester tester,
+  ) async {
+    final auth = await authController(
+      (request) async => jsonResponse(sessionJson()),
+      nativeSignIn: FakeNativeSignIn(result: (_) => null),
+    );
+    auth.setSessionForTest(null);
+
+    await tester.pumpWidget(_app(auth));
+    await tester.pump();
+
+    await tester.tap(find.text('Continuer avec Google'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(auth.isSignedIn, isFalse);
   });
 }

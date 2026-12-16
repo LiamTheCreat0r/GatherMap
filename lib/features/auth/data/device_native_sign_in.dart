@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -94,6 +93,7 @@ class DeviceNativeSignIn implements NativeSignIn {
   }
 
   Future<SocialCredential?> _signInWithApple() async {
+    // The plugin's secure random nonce (32 URL-safe characters).
     final rawNonce = generateNonce();
     try {
       final credential = await SignInWithApple.getAppleIDCredential(
@@ -146,19 +146,6 @@ String? appleSignInMessage(AuthorizationErrorCode code) => switch (code) {
   AuthorizationErrorCode.canceled => null,
   _ => 'La connexion avec Apple a échoué. Réessayez.',
 };
-
-/// A random nonce of [length] characters from a URL-safe alphabet, drawn from
-/// a cryptographically secure source.
-@visibleForTesting
-String generateNonce([int length = 32]) {
-  const charset =
-      '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._';
-  final random = Random.secure();
-  return List.generate(
-    length,
-    (_) => charset[random.nextInt(charset.length)],
-  ).join();
-}
 
 /// The hex SHA-256 of [rawNonce]: what the provider embeds in the ID token and
 /// what Supabase recomputes from the raw value.
