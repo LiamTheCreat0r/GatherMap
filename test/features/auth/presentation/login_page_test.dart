@@ -123,8 +123,7 @@ void main() {
 
   testWidgets('the buttons wait while the native Google sheet is open, then '
       'the session arrives', (WidgetTester tester) async {
-    final native = FakeNativeSignIn()
-      ..pending = Completer<SocialCredential?>();
+    final native = FakeNativeSignIn()..pending = Completer<SocialCredential?>();
     final auth = await authController(
       (request) async => jsonResponse(sessionJson()),
       nativeSignIn: native,

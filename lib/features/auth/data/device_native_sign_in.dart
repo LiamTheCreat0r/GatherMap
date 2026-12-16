@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -67,11 +68,7 @@ class DeviceNativeSignIn implements NativeSignIn {
   Future<SocialCredential?> _signInWithGoogle() async {
     final google = GoogleSignIn.instance;
     try {
-      // `initialize` may only run once per app run.
-      await (_googleReady ??= google.initialize(
-        clientId: _target == TargetPlatform.iOS ? iosClientId : null,
-        serverClientId: webClientId.isEmpty ? null : webClientId,
-      ));
+      await _initializeGoogle(google);
       final account = await google.authenticate();
       final idToken = account.authentication.idToken;
       if (idToken == null) {
@@ -81,14 +78,28 @@ class DeviceNativeSignIn implements NativeSignIn {
       }
       return SocialCredential(idToken: idToken);
     } on GoogleSignInException catch (error) {
-      // A failed initialisation must not stick for the rest of the run.
-      if (error.code == GoogleSignInExceptionCode.clientConfigurationError ||
-          error.code == GoogleSignInExceptionCode.providerConfigurationError) {
-        _googleReady = null;
-      }
       final message = googleSignInMessage(error.code);
       if (message == null) return null;
       throw SocialSignInException(message);
+    } on PlatformException {
+      throw const SocialSignInException(
+        'La connexion avec Google a échoué. Réessayez.',
+      );
+    }
+  }
+
+  /// Runs Google's `initialize` once per app run, as the plugin requires. A
+  /// failed run is forgotten so the next tap can try again.
+  Future<void> _initializeGoogle(GoogleSignIn google) async {
+    final ready = _googleReady ??= google.initialize(
+      clientId: _target == TargetPlatform.iOS ? iosClientId : null,
+      serverClientId: webClientId.isEmpty ? null : webClientId,
+    );
+    try {
+      await ready;
+    } on Object {
+      if (identical(_googleReady, ready)) _googleReady = null;
+      rethrow;
     }
   }
 
@@ -117,6 +128,10 @@ class DeviceNativeSignIn implements NativeSignIn {
     } on SignInWithAppleNotSupportedException {
       throw const SocialSignInException(
         'Connexion avec Apple indisponible sur cet appareil.',
+      );
+    } on PlatformException {
+      throw const SocialSignInException(
+        'La connexion avec Apple a échoué. Réessayez.',
       );
     }
   }

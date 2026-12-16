@@ -65,10 +65,7 @@ void main() {
     test('the web and desktop keep both on the browser', () {
       for (final provider in SocialProvider.values) {
         expect(
-          _device(
-            TargetPlatform.android,
-            isWeb: true,
-          ).isAvailable(provider),
+          _device(TargetPlatform.android, isWeb: true).isAvailable(provider),
           isFalse,
         );
         expect(_device(TargetPlatform.macOS).isAvailable(provider), isFalse);
