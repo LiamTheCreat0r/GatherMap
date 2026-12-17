@@ -1,18 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:gathermap/core/theme/app_themes.dart';
 import 'package:gathermap/features/auth/presentation/auth_controller.dart';
 import 'package:gathermap/features/profile/presentation/settings_page.dart';
+import 'package:gathermap/features/updates/presentation/update_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../support/auth_harness.dart';
+import '../../../support/fake_update.dart';
 
-/// [SettingsPage] pushed over a stand-in for the app.
-Future<void> _pumpSettings(WidgetTester tester, AuthController auth) async {
+/// [SettingsPage] pushed over a stand-in for the app; [updates] is provided
+/// when given.
+Future<void> _pumpSettings(
+  WidgetTester tester,
+  AuthController auth, {
+  UpdateController? updates,
+}) async {
   await tester.pumpWidget(
-    ChangeNotifierProvider<AuthController>.value(
-      value: auth,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthController>.value(value: auth),
+        if (updates != null)
+          ChangeNotifierProvider<UpdateController>.value(value: updates),
+      ],
       child: MaterialApp(
         theme: AppThemes.lightTheme,
         home: Builder(
@@ -50,6 +63,88 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+  });
+
+  group('« Rechercher une mise à jour »', () {
+    const row = ValueKey('settings-check-update');
+
+    UpdateController updates(
+      FakeUpdateRepository repository, {
+      int? installedBuild = 154,
+    }) => UpdateController(
+      repository,
+      FakeUpdateInstaller(),
+      installedBuild: installedBuild,
+    );
+
+    testWidgets('is hidden for builds that never check', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      await _pumpSettings(
+        tester,
+        auth,
+        updates: updates(FakeUpdateRepository(), installedBuild: null),
+      );
+
+      expect(find.byKey(row), findsNothing);
+    });
+
+    testWidgets('is hidden without an update controller', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      await _pumpSettings(tester, auth);
+
+      expect(find.byKey(row), findsNothing);
+    });
+
+    testWidgets('says when the app is up to date', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      final repository = FakeUpdateRepository()..publish(154);
+      final controller = updates(repository);
+      // Checked a minute ago: the row checks anyway.
+      await controller.check();
+      await _pumpSettings(tester, auth, updates: controller);
+
+      expect(find.text('Rechercher une mise à jour'), findsOneWidget);
+      await tester.tap(find.byKey(row));
+      await tester.pump();
+      await tester.pump();
+
+      expect(repository.calls, 2);
+      expect(find.text('Gathermap est à jour.'), findsOneWidget);
+    });
+
+    testWidgets('says when the check failed', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      final repository = FakeUpdateRepository()..error = Exception('offline');
+      await _pumpSettings(tester, auth, updates: updates(repository));
+
+      await tester.tap(find.byKey(row));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Impossible de vérifier les mises à jour. Réessayez plus tard.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows the check under way', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      final repository = FakeUpdateRepository()
+        ..publish(154)
+        ..gate = Completer<void>();
+      await _pumpSettings(tester, auth, updates: updates(repository));
+
+      await tester.tap(find.byKey(row));
+      await tester.pump();
+      expect(find.text('Recherche en cours…'), findsOneWidget);
+
+      repository.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Rechercher une mise à jour'), findsOneWidget);
+    });
   });
 
   testWidgets('an option not built yet says so', (tester) async {

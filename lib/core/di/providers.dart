@@ -42,6 +42,12 @@ import '../../features/invitations/data/event_invite_repository_impl.dart';
 import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
+import '../../features/updates/data/github_release_repository.dart';
+import '../../features/updates/data/ota_update_installer.dart';
+import '../../features/updates/domain/update_installer.dart';
+import '../../features/updates/domain/update_repository.dart';
+import '../../features/updates/presentation/update_controller.dart';
+import '../config/build_info.dart';
 
 /// The concrete implementations the app runs against.
 ///
@@ -54,7 +60,8 @@ class AppDependencies {
   /// [eventInviteRepository], [friendRepository], [chatRepository] and
   /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
   /// on in-memory fakes. [nativeSignIn] replaces the device's Google/Apple
-  /// sheets.
+  /// sheets. [updateRepository] and [updateInstaller] replace GitHub and the
+  /// `ota_update` plugin.
   AppDependencies({
     NativeSignIn? nativeSignIn,
     SupabaseService? service,
@@ -65,8 +72,12 @@ class AppDependencies {
     FriendRepository? friendRepository,
     ChatRepository? chatRepository,
     CircleRepository? circleRepository,
+    UpdateRepository? updateRepository,
+    UpdateInstaller? updateInstaller,
   }) : _service = service ?? SupabaseService(),
-       nativeSignIn = nativeSignIn ?? DeviceNativeSignIn() {
+       nativeSignIn = nativeSignIn ?? DeviceNativeSignIn(),
+       updateRepository = updateRepository ?? GitHubReleaseRepository(),
+       updateInstaller = updateInstaller ?? const OtaUpdateInstaller() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -139,6 +150,12 @@ class AppDependencies {
   /// Creating and managing circles.
   late final CircleRepository circleRepository;
 
+  /// The latest CI release, for the mandatory update check.
+  final UpdateRepository updateRepository;
+
+  /// Downloads an update and opens Android's installer.
+  final UpdateInstaller updateInstaller;
+
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
 }
@@ -161,6 +178,15 @@ Widget buildProviderScope({
       Provider<CircleRepository>.value(value: deps.circleRepository),
       ChangeNotifierProvider(
         create: (_) => AuthController(nativeSignIn: deps.nativeSignIn),
+      ),
+      // Only release builds made by CI check (`BuildInfo.updatableBuildNumber`
+      // is null everywhere else); `UpdateGate` runs the checks.
+      ChangeNotifierProvider(
+        create: (_) => UpdateController(
+          deps.updateRepository,
+          deps.updateInstaller,
+          installedBuild: BuildInfo.updatableBuildNumber,
+        ),
       ),
 
       // The profile cache is not per-table: it follows the session, so it is a
