@@ -126,7 +126,17 @@ void main() {
       expect(message.gifUrl, isNull);
     });
 
-    test('a GIF row carries its GIPHY address', () {
+    test('a GIF row carries its KLIPY address', () {
+      final message = mapper.toMessage({
+        'id': 'm',
+        'kind': 'gif',
+        'image': 'https://static.klipy.com/ii/abc/sm.gif',
+      });
+      expect(message.kind, MessageKind.gif);
+      expect(message.gifUrl, 'https://static.klipy.com/ii/abc/sm.gif');
+    });
+
+    test('a GIPHY GIF sent before KLIPY is still a GIF', () {
       final message = mapper.toMessage({
         'id': 'm',
         'kind': 'gif',
@@ -163,15 +173,15 @@ void main() {
           senderId: 'u',
           gif: const Gif(
             id: 'g',
-            url: 'https://media.giphy.com/a.gif',
-            previewUrl: 'https://media.giphy.com/b.gif',
+            url: 'https://static.klipy.com/a.gif',
+            previewUrl: 'https://static.klipy.com/b.gif',
           ),
         ),
         {
           'chat_id': 'c',
           'sender_id': 'u',
           'kind': 'gif',
-          'image': 'https://media.giphy.com/a.gif',
+          'image': 'https://static.klipy.com/a.gif',
         },
       );
     });
@@ -262,6 +272,33 @@ void main() {
       );
       expect(mapped, isA<ChatException>());
       expect(mapped.toString(), contains('ne participez plus'));
+    });
+
+    test('a refused GIF address is not reported as a length problem', () {
+      final mapped = mapper.mapError(
+        const PostgrestApiException(
+          message:
+              'new row for relation "message" violates check constraint '
+              '"message_kind_shape"',
+          statusCode: 400,
+          errorCode: '23514',
+        ),
+      );
+      expect(mapped, isA<ChatException>());
+      expect(mapped.toString(), contains('GIF'));
+    });
+
+    test('a text over the limit is a length problem', () {
+      final mapped = mapper.mapError(
+        const PostgrestApiException(
+          message:
+              'new row for relation "message" violates check constraint '
+              '"message_content_length"',
+          statusCode: 400,
+          errorCode: '23514',
+        ),
+      );
+      expect(mapped.toString(), contains('2000'));
     });
 
     test('a missing function says the server is not ready', () {

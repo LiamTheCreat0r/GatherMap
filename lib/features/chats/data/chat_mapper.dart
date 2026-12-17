@@ -127,7 +127,7 @@ class ChatMapper {
     final senderId = data[ChatColumns.senderId] as String? ?? '';
     final image = data[ChatColumns.image] as String?;
     final kind = switch (data[ChatColumns.messageKind]) {
-      'gif' when image != null && GifRules.isAllowedUrl(image) =>
+      'gif' when image != null && GifRules.isDisplayableUrl(image) =>
         MessageKind.gif,
       'poll' => MessageKind.poll,
       _ => MessageKind.text,
@@ -251,6 +251,9 @@ class ChatMapper {
       '42501' => const ChatException(
         'Vous ne participez plus à cette conversation.',
       ),
+      // The GIF address check, not the text length one.
+      '23514' when error.message.contains('message_kind_shape') =>
+        const ChatException('Ce GIF n’est pas accepté par le serveur.'),
       '23514' => const ChatException(
         'Le message doit faire entre 1 et 2000 caractères.',
       ),

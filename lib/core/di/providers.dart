@@ -6,7 +6,7 @@ import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/chats/data/chat_mapper.dart';
 import '../../features/chats/data/chat_remote_data_source.dart';
 import '../../features/chats/data/chat_repository_impl.dart';
-import '../../features/chats/data/giphy_gif_search.dart';
+import '../../features/chats/data/klipy_gif_search.dart';
 import '../../features/chats/domain/chat_repository.dart';
 import '../../features/chats/domain/gif.dart';
 import '../../features/chats/presentation/chat_list_controller.dart';
@@ -53,7 +53,7 @@ class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
   /// [eventInviteRepository], [friendRepository], [chatRepository] and
   /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
-  /// on in-memory fakes. [gifSearch] replaces GIPHY.
+  /// on in-memory fakes. [gifSearch] replaces KLIPY.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
@@ -65,7 +65,7 @@ class AppDependencies {
     CircleRepository? circleRepository,
     GifSearch? gifSearch,
   }) : _service = service ?? SupabaseService(),
-       gifSearch = gifSearch ?? GiphyGifSearch.fromEnvironment() {
+       gifSearch = gifSearch ?? KlipyGifSearch.fromEnvironment() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -134,7 +134,7 @@ class AppDependencies {
   late final CircleRepository circleRepository;
 
   /// GIF search for the chat composer; `null` (no GIFs offered) when
-  /// `GIPHY_API_KEY` is not set at build time.
+  /// `KLIPY_API_KEY` is not set at build time.
   final GifSearch? gifSearch;
 
   /// Geocoder used by the create-event form.

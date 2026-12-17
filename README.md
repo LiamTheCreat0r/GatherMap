@@ -35,9 +35,10 @@ supabase start && supabase db reset
 ## Running the app
 
 Configuration is compile-time. `.env` is gitignored and holds `SUPABASE_URL`
-and `SUPABASE_PUBLISHABLE_KEY`, plus the optional `GIPHY_API_KEY` (a free key
-from <https://developers.giphy.com>) that turns on GIFs in the chat; without
-it the composer offers polls only:
+and `SUPABASE_PUBLISHABLE_KEY`, plus the optional `KLIPY_API_KEY` (a free key
+from <https://partner.klipy.com>; a key in testing mode is limited to 100
+requests per hour) that turns on GIFs in the chat; without it the composer
+offers polls only:
 
 ```bash
 flutter pub get

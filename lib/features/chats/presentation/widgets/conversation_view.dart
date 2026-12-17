@@ -21,7 +21,7 @@ import 'poll_card.dart';
 /// parent that already scrolls, such as the event sheet's chat tab.
 ///
 /// The composer's « + » posts a poll, and a GIF when a [GifSearch] is
-/// provided above (none without a `GIPHY_API_KEY`).
+/// provided above (none without a `KLIPY_API_KEY`).
 class ConversationView extends StatelessWidget {
   const ConversationView({
     super.key,
@@ -399,7 +399,7 @@ class _ComposerState extends State<_Composer> {
     final controller = widget.controller;
     final canPost = controller.chatId != null && !controller.isSending;
     final canSend = canPost && ChatRules.sendable(_text.text) != null;
-    // Absent without a GIPHY key, and in tests that provide none.
+    // Absent without a KLIPY key, and in tests that provide none.
     final gifSearch = Provider.of<GifSearch?>(context, listen: false);
 
     return Padding(
