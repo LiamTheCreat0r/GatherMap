@@ -10,7 +10,9 @@ import '../../../../core/theme/custom_text_styles.dart';
 import '../../../../core/widgets/loading_dots.dart';
 import '../../../../services/location_service.dart';
 import '../../../events/domain/event.dart';
+import '../../../events/domain/event_category.dart';
 import '../../../events/presentation/event_controller.dart';
+import '../../../events/presentation/event_type_filter.dart';
 import '../map_focus.dart';
 import 'event_pin.dart';
 
@@ -98,10 +100,14 @@ class _MapState extends State<Map> {
   /// detect when it changes (the controller hands out a new list per change).
   List<Event> _sourceEvents = const [];
 
-  /// Upcoming events from [_sourceEvents]. The controller is shared with the
-  /// Events tab, which also needs past events, so the filter happens here
-  /// rather than in the query. [_pinned] adds the selected event on top.
+  /// Upcoming events from [_sourceEvents] of the types picked in the
+  /// [EventTypeFilter]. The controller is shared with the Events tab, which
+  /// also needs past events, so the filter happens here rather than in the
+  /// query. [_pinned] adds the selected event on top.
   List<Event> _events = const [];
+
+  /// Filter selection as of the last build, to detect a change.
+  Set<EventCategory> _typesBeforeBuild = const {};
 
   /// [focusRequest] already acted on, so a rebuild never refocuses.
   MapFocusRequest? _handledFocus;
@@ -594,15 +600,25 @@ class _MapState extends State<Map> {
     final events = context.select<EventController, List<Event>>(
       (controller) => controller.events,
     );
-    // Re-render when the event list changes, and when the theme changes — the
-    // pin bitmaps bake in the theme's colours, so a palette switch has to
-    // re-upload them to stay in step.
+    // The type filter shared with the Events tab; absent in some tests.
+    final types = context.select<EventTypeFilter?, Set<EventCategory>>(
+      (filter) => filter?.selected ?? const {},
+    );
+    // Re-render when the event list or the filter changes, and when the theme
+    // changes — the pin bitmaps bake in the theme's colours, so a palette
+    // switch has to re-upload them to stay in step.
     final themeChanged =
         colors.accentColor != _accentBeforeBuild ||
         colors.cardColor != _cardBeforeBuild;
-    if (!identical(events, _sourceEvents) || themeChanged) {
+    if (!identical(events, _sourceEvents) ||
+        !identical(types, _typesBeforeBuild) ||
+        themeChanged) {
       _sourceEvents = events;
-      _events = EventController.splitUpcoming(events).upcoming;
+      _typesBeforeBuild = types;
+      _events = filterByCategories(
+        EventController.splitUpcoming(events).upcoming,
+        types,
+      );
       _accentBeforeBuild = colors.accentColor;
       _cardBeforeBuild = colors.cardColor;
       // Sync after this build: MapLibre may still be loading its style, in

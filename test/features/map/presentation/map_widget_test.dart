@@ -12,7 +12,9 @@ import 'package:gathermap/core/theme/custom_colors.dart';
 import 'package:gathermap/core/theme/custom_text_styles.dart';
 import 'package:gathermap/features/events/domain/event.dart';
 import 'package:gathermap/features/events/domain/event_repository.dart';
+import 'package:gathermap/features/events/domain/event_category.dart';
 import 'package:gathermap/features/events/presentation/event_controller.dart';
+import 'package:gathermap/features/events/presentation/event_type_filter.dart';
 import 'package:gathermap/features/map/presentation/widgets/map_widget.dart'
     as map_widget;
 
@@ -65,7 +67,7 @@ class _EventRepository implements EventRepository {
   Stream<void> watchChanges(String userId) => const Stream.empty();
 }
 
-Event _event(String id, {String? name}) => Event(
+Event _event(String id, {String? name, String emoji = '🎉'}) => Event(
   id: id,
   ownerId: 'owner-1',
   // Always upcoming, so the map pins it.
@@ -73,7 +75,7 @@ Event _event(String id, {String? name}) => Event(
   location: 'Toulouse',
   createdAt: null,
   name: name ?? 'Event $id',
-  emojiIcon: '🎉',
+  emojiIcon: emoji,
   color: '#FF5A1F',
   latitude: 43.6,
   longitude: 1.44,
@@ -97,9 +99,17 @@ final _theme = ThemeData(
   ],
 );
 
-Widget _host(EventController controller, {Event? selected}) {
-  return ChangeNotifierProvider<EventController>.value(
-    value: controller,
+Widget _host(
+  EventController controller, {
+  Event? selected,
+  EventTypeFilter? filter,
+}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<EventController>.value(value: controller),
+      if (filter != null)
+        ChangeNotifierProvider<EventTypeFilter>.value(value: filter),
+    ],
     child: MaterialApp(
       theme: _theme,
       home: Scaffold(body: map_widget.Map(selectedEvent: selected)),
@@ -166,11 +176,12 @@ void main() {
 
   Future<EventController> pumpLoadedMap(
     WidgetTester tester,
-    List<Event> events,
-  ) async {
+    List<Event> events, {
+    EventTypeFilter? filter,
+  }) async {
     final controller = EventController(_EventRepository(events));
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(controller));
+    await tester.pumpWidget(_host(controller, filter: filter));
     await settle(tester);
     platform.onMapStyleLoadedPlatform(null);
     await settle(tester);
@@ -199,6 +210,24 @@ void main() {
     await settle(tester);
 
     expect(uploadedImages(), before);
+  });
+
+  testWidgets('the type filter keeps only the picked pins', (tester) async {
+    final filter = EventTypeFilter();
+    addTearDown(filter.dispose);
+    await pumpLoadedMap(tester, [
+      _event('party'),
+      _event('match', emoji: '⚽'),
+    ], filter: filter);
+    expect(pinnedIcons().keys, unorderedEquals(['party', 'match']));
+
+    filter.toggle(EventCategory.sport);
+    await settle(tester);
+    expect(pinnedIcons().keys, ['match']);
+
+    filter.clear();
+    await settle(tester);
+    expect(pinnedIcons().keys, unorderedEquals(['party', 'match']));
   });
 
   testWidgets('a changed pin is uploaded under a new name', (tester) async {
