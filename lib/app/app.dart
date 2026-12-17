@@ -10,6 +10,7 @@ import '../features/circles/presentation/circle_info_page.dart';
 import '../features/circles/presentation/create_circle_page.dart';
 import '../features/profile/presentation/edit_profile_page.dart';
 import '../features/profile/presentation/settings_page.dart';
+import '../features/updates/presentation/update_gate.dart';
 
 /// Root widget: wires the controller layer, theme and navigation.
 class MyApp extends StatelessWidget {
@@ -29,6 +30,9 @@ class MyApp extends StatelessWidget {
             themeMode: mode,
             navigatorObservers: [currentRouteObserver],
             onGenerateRoute: onGenerateAppRoute,
+            // Above the navigator, so a required update covers every route.
+            builder: (context, child) =>
+                UpdateGate(child: child ?? const SizedBox.shrink()),
             home: const AuthGate(),
           );
         },

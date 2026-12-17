@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gathermap/features/chats/data/chat_mapper.dart';
+import 'package:gathermap/features/chats/domain/chat_image.dart';
 import 'package:gathermap/features/chats/domain/chat_message.dart';
 import 'package:gathermap/features/chats/domain/chat_summary.dart';
 import 'package:gathermap/features/chats/domain/gif.dart';
@@ -144,6 +147,26 @@ void main() {
       });
       expect(message.kind, MessageKind.gif);
       expect(message.gifUrl, 'https://media1.giphy.com/media/abc/200w.gif');
+      // Its address is not a storage path: never signed, never a photo.
+      expect(message.hasImage, isFalse);
+      expect(
+        mapper.imagePathOf({
+          'kind': 'gif',
+          'image': 'https://media1.giphy.com/media/abc/200w.gif',
+        }),
+        isNull,
+      );
+    });
+
+    test('a text row with an image is a photo', () {
+      final message = mapper.toMessage({
+        'id': 'm',
+        'kind': 'text',
+        'image': 'c/u-1.jpg',
+      });
+      expect(message.kind, MessageKind.text);
+      expect(message.hasImage, isTrue);
+      expect(message.gifUrl, isNull);
     });
 
     test('a GIF from anywhere else is shown as plain text', () {
@@ -239,6 +262,131 @@ void main() {
           'options': ['Oui', 'Non'],
           'allows_multiple': false,
         },
+      );
+    });
+  });
+
+  group('photos', () {
+    test('a photo row carries its signed URL', () {
+      final message = mapper.toMessage(
+        {
+          'id': 'm-2',
+          'chat_id': 'chat-1',
+          'sender_id': 'u-2',
+          'content': null,
+          'image': 'chat-1/u-2-1.jpg',
+          'created_at': '2026-12-10T08:30:00Z',
+        },
+        imageUrls: {'chat-1/u-2-1.jpg': 'https://signed/1'},
+      );
+
+      expect(message.hasImage, isTrue);
+      expect(message.imageUrl, 'https://signed/1');
+      expect(message.content, isEmpty);
+    });
+
+    test('a photo not signed yet has no URL', () {
+      final message = mapper.toMessage({
+        'id': 'm-3',
+        'sender_id': 'u-2',
+        'image': 'chat-1/u-2-2.png',
+      });
+      expect(message.hasImage, isTrue);
+      expect(message.imageUrl, isNull);
+    });
+
+    test('a text row has no photo', () {
+      final message = mapper.toMessage({'id': 'm-4', 'content': 'Salut'});
+      expect(message.hasImage, isFalse);
+      expect(mapper.imagePathOf({'image': ' '}), isNull);
+    });
+
+    test('the photo goes in its chat folder', () {
+      expect(
+        mapper.imagePath(
+          chatId: 'chat-1',
+          senderId: 'u-2',
+          stamp: '42-x',
+          extension: 'png',
+        ),
+        'chat-1/u-2-42-x.png',
+      );
+    });
+
+    test('a photo alone is inserted without content', () {
+      expect(
+        mapper.toMessageInsert(
+          chatId: 'c',
+          senderId: 'u',
+          content: '  ',
+          imagePath: 'c/u-1.jpg',
+        ),
+        {'chat_id': 'c', 'sender_id': 'u', 'image': 'c/u-1.jpg'},
+      );
+    });
+
+    test('a photo with a caption keeps both', () {
+      expect(
+        mapper.toMessageInsert(
+          chatId: 'c',
+          senderId: 'u',
+          content: ' Vue du sommet ',
+          imagePath: 'c/u-1.jpg',
+        ),
+        {
+          'chat_id': 'c',
+          'sender_id': 'u',
+          'content': 'Vue du sommet',
+          'image': 'c/u-1.jpg',
+        },
+      );
+    });
+
+    test('a last message without text previews as a photo', () {
+      final summary = mapper.toSummary({
+        'chat_id': 'chat-5',
+        'kind': 'friend',
+        'target_id': 'friendship-3',
+        'last_message': null,
+        'last_sender_id': 'u-2',
+        'last_message_at': '2026-12-10T08:30:00Z',
+      });
+
+      expect(summary.lastMessage?.isPhoto, isTrue);
+      expect(summary.lastMessage?.content, isEmpty);
+    });
+
+    test('storage refusals become French messages', () {
+      ChatException map(int status, String? code) =>
+          mapper.mapError(
+                StorageApiException(
+                  'refused',
+                  statusCode: status,
+                  errorCode: code,
+                ),
+              )
+              as ChatException;
+
+      expect(map(413, 'EntityTooLarge').message, contains('5 Mo'));
+      expect(map(415, 'InvalidMimeType').message, contains('format'));
+      expect(map(404, 'NoSuchBucket').message, contains('serveur'));
+      expect(map(403, 'AccessDenied').message, contains('ne participez plus'));
+    });
+
+    test('ChatImage guesses its type from the file name', () {
+      final bytes = Uint8List(1);
+      expect(
+        ChatImage.fromFile(bytes, name: 'IMG_1.PNG').mimeType,
+        'image/png',
+      );
+      expect(ChatImage.fromFile(bytes, name: 'photo').extension, 'jpg');
+      expect(
+        ChatImage.fromFile(
+          bytes,
+          name: 'x.bin',
+          mimeType: 'image/webp',
+        ).extension,
+        'webp',
       );
     });
   });

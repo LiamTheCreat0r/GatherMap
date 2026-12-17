@@ -45,6 +45,36 @@ flutter pub get
 flutter run --dart-define-from-file=.env
 ```
 
+## Releases and mandatory updates (Android)
+
+Every push to `main` that passes analyze and the tests runs the `apk` job of
+`.github/workflows/dart.yml`. It builds one release APK per ABI
+(`--split-per-abi`, about 30 MB each) and publishes them as the GitHub release
+`build-<run number>`:
+`gathermap-<version>-build-<N>-{arm64-v8a,armeabi-v7a,x86_64}.apk`. The
+release keystore comes from the `ANDROID_KEYSTORE_*` secrets: every build must
+be signed with the same key, or Android refuses to install it over the
+previous one.
+
+An installed CI build checks
+`https://api.github.com/repos/LiamTheCreat0r/GatherMap/releases/latest` when it
+starts, when it comes back to the foreground (at most once an hour) and from
+Paramètres → « Rechercher une mise à jour ». If the release is newer, the
+« Mise à jour requise » screen replaces the whole app until the user installs
+it: there is no « Plus tard ». The app downloads the APK for its ABI, checks
+the SHA-256 that GitHub reports, and opens Android's installer. The first time,
+Android asks to allow « Installer des applis inconnues » for Gathermap. If the
+check fails (offline, GitHub rate limit, no APK for the device), the app is not
+blocked.
+
+Only CI builds check. CI passes `--dart-define=BUILD_NUMBER=<N>` and the app
+compares that number with the tag. It does not compare the Android
+`versionCode`, which `--split-per-abi` turns into `abi × 1000 + N`. Debug and
+profile builds, iOS, web and local `flutter build --release` builds have no
+`BUILD_NUMBER`, so they never check. To try the update flow locally, build a
+release with an older `BUILD_NUMBER` than the latest release and the same
+keystore (`android/key.properties`).
+
 ## Authentication
 
 Sign-in is Supabase Auth: Google and Apple first, then email + password.
@@ -84,9 +114,60 @@ trade-off of an identifier-first login.
    paste the id and secret into Authentication → Providers.
 4. **Apple** — needs a paid Apple Developer account (Service ID + key). App
    Store guideline 4.8 makes it mandatory as soon as Google sign-in is offered.
-5. **Deep link scheme** — `app.gathermap` is both the bundle id and the URL
+5. **Native Google/Apple sheets** — optional, see
+   [Native Google and Apple sign-in](#native-google-and-apple-sign-in). Without
+   them both buttons keep using the browser.
+6. **Deep link scheme** — `app.gathermap` is both the bundle id and the URL
    scheme. Renaming it means editing the two platform files above, the Supabase
    redirect list, and rebuilding.
+
+### Native Google and Apple sign-in
+
+« Continuer avec Google » opens Google's own account sheet on Android and iOS,
+and « Continuer avec Apple » the system sheet on iOS. The sheet returns an ID
+token that Supabase verifies (`signInWithIdToken`), so there is no browser
+round trip and no deep link. Apple on Android, and both on the web, keep the
+browser flow; so does Google in any build without its client ids.
+
+**Google** — in Google Cloud Console → APIs & Services → Credentials, in the
+project that holds the existing Web client:
+
+1. **Web application** client (the one Supabase already uses): its id is
+   `GOOGLE_WEB_CLIENT_ID`. Android needs it to get an ID token at all.
+2. **Android** client: package `app.gathermap` and the **SHA-1** of each
+   signing key — the debug key (`keytool -list -v -keystore
+   ~/.android/debug.keystore -alias androiddebugkey -storepass android`) and
+   the CI release keystore. Nothing from it goes in the app; Google matches the
+   APK's signature. A missing SHA-1 shows « La connexion avec Google n'est pas
+   configurée… ».
+3. **iOS** client: bundle id `app.gathermap`. Its id is `GOOGLE_IOS_CLIENT_ID`;
+   copy `ios/Flutter/GoogleSignIn.xcconfig.example` to
+   `ios/Flutter/GoogleSignIn.xcconfig` (gitignored) and put its "iOS URL scheme"
+   (the reversed id) in `GOOGLE_REVERSED_CLIENT_ID`.
+4. Supabase → Authentication → Providers → Google: add the Web **and** iOS ids
+   to **Client IDs** (comma-separated, Web first), so tokens issued for either
+   audience are accepted. If iOS sign-in is refused with a nonce error, turn on
+   **Skip nonce checks** there (Google's iOS SDK adds a nonce of its own).
+
+Then add the ids to `.env` (and `GOOGLE_WEB_CLIENT_ID` as a repository secret,
+which the CI APK build passes along):
+
+```
+GOOGLE_WEB_CLIENT_ID=1234-abc.apps.googleusercontent.com
+GOOGLE_IOS_CLIENT_ID=1234-def.apps.googleusercontent.com
+```
+
+**Apple** (paid Apple Developer account):
+
+1. Certificates, Identifiers & Profiles → the App ID `app.gathermap` → enable
+   **Sign in with Apple**. The app already declares it in
+   `ios/Runner/Runner.entitlements`; a team without the capability (e.g. a free
+   personal team) cannot sign a device build with it.
+2. Supabase → Authentication → Providers → Apple: add `app.gathermap` to
+   **Client IDs**, next to the Service ID the browser flow uses.
+
+Apple only shares the name on the very first sign-in, so names still come from
+onboarding.
 
 ### Email delivery
 
@@ -139,6 +220,16 @@ clears the content that referenced it.
 Until it has been applied, a signed-in account cannot load its profile: PostgREST
 answers `Could not find the table 'public.profiles'` (PGRST205) and the gate
 shows **Impossible de charger votre profil** with a **Réessayer** button.
+
+### Event photos
+
+`supabase/migrations/20261217100000_event_photos.sql` creates the
+`event_photos` table **and** the private `event-photos` Storage bucket (10 MB
+per file, images only) with its policies, so `supabase db push` is all it
+takes; nothing to click in the dashboard. It replaces the old hand-made
+`event_photos` table. Files left behind by a deleted event or account stay in
+the bucket but can no longer be read; clear them from the Storage page if
+needed.
 
 ## Dart type generation
 

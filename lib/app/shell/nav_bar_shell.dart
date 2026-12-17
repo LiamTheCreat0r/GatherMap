@@ -10,6 +10,7 @@ import '../../features/chats/presentation/chat_list_controller.dart';
 import '../../features/events/domain/event.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
+import '../../features/events/presentation/event_photo_controller.dart';
 import '../../features/events/presentation/events_list.dart';
 import '../../features/friends/presentation/friend_controller.dart';
 import '../../features/map/presentation/map_focus.dart';
@@ -79,6 +80,7 @@ class _NavBarShellState extends State<NavBarShell> {
     if (!mounted) return;
     unawaited(context.read<EventController>().refresh());
     unawaited(context.read<EventGuestController>().refresh());
+    unawaited(context.read<EventPhotoController?>()?.refresh());
     unawaited(context.read<FriendController>().refresh());
     unawaited(context.read<ChatListController>().load());
   }

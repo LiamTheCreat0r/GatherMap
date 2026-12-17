@@ -5,11 +5,14 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_themes.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/loading_dots.dart';
+import '../../domain/chat_image.dart';
 import '../../domain/chat_list_rules.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/gif.dart';
 import '../chat_formatters.dart';
+import '../chat_image_picker.dart';
 import '../conversation_controller.dart';
+import 'chat_photo.dart';
 import 'create_poll_sheet.dart';
 import 'gif_picker_sheet.dart';
 import 'poll_card.dart';
@@ -20,8 +23,9 @@ import 'poll_card.dart';
 /// at the bottom. [embedded] lays the messages out as a plain column for a
 /// parent that already scrolls, such as the event sheet's chat tab.
 ///
-/// The composer's « + » posts a poll, and a GIF when a [GifSearch] is
-/// provided above (none without a `KLIPY_API_KEY`).
+/// The composer's photo button attaches a photo to the next message; its
+/// « + » posts a poll, and a GIF when a [GifSearch] is provided above (none
+/// without a `KLIPY_API_KEY`).
 class ConversationView extends StatelessWidget {
   const ConversationView({
     super.key,
@@ -29,9 +33,13 @@ class ConversationView extends StatelessWidget {
     this.showSenderNames = true,
     this.embedded = false,
     this.emptyMessage = 'Aucun message pour l’instant. Lancez la discussion !',
+    this.imagePicker = const DeviceChatImagePicker(),
   });
 
   final ConversationController controller;
+
+  /// Where the composer's photos come from.
+  final ChatImagePicker imagePicker;
 
   /// Shows who wrote each run of messages; off for a direct message.
   final bool showSenderNames;
@@ -47,7 +55,10 @@ class ConversationView extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final thread = _thread(context);
-        final composer = _Composer(controller: controller);
+        final composer = _Composer(
+          controller: controller,
+          imagePicker: imagePicker,
+        );
         if (embedded) {
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -177,7 +188,9 @@ class _Bubble extends StatelessWidget {
             MessageKind.text => ConstrainedBox(
               constraints: BoxConstraints(maxWidth: width * 0.75),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                padding: message.hasImage
+                    ? const EdgeInsets.fromLTRB(4, 4, 8, 6)
+                    : const EdgeInsets.fromLTRB(12, 8, 12, 6),
                 decoration: BoxDecoration(
                   color: mine ? colors.accentColor : colors.cardColor,
                   border: mine ? null : Border.all(color: colors.borderColor),
@@ -192,12 +205,28 @@ class _Bubble extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      message.content,
-                      style: textStyles.bodyTextStyle.copyWith(
-                        color: foreground,
+                    if (message.hasImage)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: message.content.isEmpty ? 4 : 6,
+                        ),
+                        child: ChatPhoto(
+                          key: ValueKey('chat-photo-${message.id}'),
+                          message: message,
+                        ),
                       ),
-                    ),
+                    if (message.content.isNotEmpty)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: message.hasImage ? 6 : 0,
+                        ),
+                        child: Text(
+                          message.content,
+                          style: textStyles.bodyTextStyle.copyWith(
+                            color: foreground,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 2),
                     Text(
                       formatMessageTime(message.sentAt, now),
@@ -346,11 +375,13 @@ class _GifBubble extends StatelessWidget {
   }
 }
 
-/// Text field and send button. Keeps the text when a send fails.
+/// Photo button, « + » (poll, GIF), text field and send button. Keeps the
+/// text and the photo when a send fails.
 class _Composer extends StatefulWidget {
-  const _Composer({required this.controller});
+  const _Composer({required this.controller, required this.imagePicker});
 
   final ConversationController controller;
+  final ChatImagePicker imagePicker;
 
   @override
   State<_Composer> createState() => _ComposerState();
@@ -358,6 +389,9 @@ class _Composer extends StatefulWidget {
 
 class _ComposerState extends State<_Composer> {
   final _text = TextEditingController();
+
+  /// The photo attached to the next message.
+  ChatImage? _image;
 
   @override
   void initState() {
@@ -376,8 +410,50 @@ class _ComposerState extends State<_Composer> {
   void _onTextChanged() => setState(() {});
 
   Future<void> _send() async {
-    final sent = await widget.controller.send(_text.text);
-    if (sent && mounted) _text.clear();
+    final sent = await widget.controller.send(_text.text, image: _image);
+    if (sent && mounted) {
+      _text.clear();
+      setState(() => _image = null);
+    }
+  }
+
+  /// Asks gallery or camera, then attaches what was picked.
+  Future<void> _pickImage() async {
+    final source = await showModalBottomSheet<ChatImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('chat-photo-gallery'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choisir dans la galerie'),
+              onTap: () => Navigator.of(context).pop(ChatImageSource.gallery),
+            ),
+            ListTile(
+              key: const ValueKey('chat-photo-camera'),
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Prendre une photo'),
+              onTap: () => Navigator.of(context).pop(ChatImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    try {
+      final image = await widget.imagePicker.pick(source);
+      if (image != null && mounted) setState(() => _image = image);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Impossible d’accéder aux photos de l’appareil.'),
+        ),
+      );
+    }
   }
 
   Future<void> _createPoll() async {
@@ -398,7 +474,9 @@ class _ComposerState extends State<_Composer> {
     final textStyles = context.textStyles;
     final controller = widget.controller;
     final canPost = controller.chatId != null && !controller.isSending;
-    final canSend = canPost && ChatRules.sendable(_text.text) != null;
+    final canSend =
+        canPost && ChatRules.canSend(_text.text, withImage: _image != null);
+    final image = _image;
     // Absent without a KLIPY key, and in tests that provide none.
     final gifSearch = Provider.of<GifSearch?>(context, listen: false);
 
@@ -412,9 +490,25 @@ class _ComposerState extends State<_Composer> {
             AppErrorText(message: controller.sendError),
             const SizedBox(height: 6),
           ],
+          if (image != null) ...[
+            _AttachedPhoto(
+              image: image,
+              onRemove: controller.isSending
+                  ? null
+                  : () => setState(() => _image = null),
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              IconButton(
+                key: const ValueKey('chat-composer-photo'),
+                tooltip: 'Ajouter une photo',
+                onPressed: canPost ? _pickImage : null,
+                color: colors.accentColor,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+              ),
               PopupMenuButton<_Attachment>(
                 key: const ValueKey('chat-composer-attach'),
                 tooltip: 'Sondage ou GIF',
@@ -468,7 +562,9 @@ class _ComposerState extends State<_Composer> {
                     color: colors.primaryTextColor,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'Écrire un message…',
+                    hintText: image == null
+                        ? 'Écrire un message…'
+                        : 'Ajouter une légende…',
                     hintStyle: textStyles.bodyTextStyle.copyWith(
                       color: colors.secondaryTextColor,
                     ),
@@ -527,6 +623,58 @@ class _ComposerState extends State<_Composer> {
 }
 
 enum _Attachment { poll, gif }
+
+/// Thumbnail of the photo about to be sent, with a button to take it off.
+class _AttachedPhoto extends StatelessWidget {
+  const _AttachedPhoto({required this.image, required this.onRemove});
+
+  final ChatImage image;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Stack(
+        key: const ValueKey('chat-composer-attached'),
+        clipBehavior: Clip.none,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.memory(
+              image.bytes,
+              width: 72,
+              height: 72,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: 72,
+                height: 72,
+                color: context.colors.borderColor,
+                child: const Icon(Icons.image_outlined),
+              ),
+            ),
+          ),
+          Positioned(
+            top: -8,
+            right: -8,
+            child: IconButton.filled(
+              key: const ValueKey('chat-composer-photo-remove'),
+              tooltip: 'Retirer la photo',
+              onPressed: onRemove,
+              iconSize: 16,
+              visualDensity: VisualDensity.compact,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black87,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _Notice extends StatelessWidget {
   const _Notice({required this.icon, required this.message});

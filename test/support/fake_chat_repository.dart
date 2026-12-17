@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:gathermap/features/chats/domain/chat_image.dart';
 import 'package:gathermap/features/chats/domain/chat_message.dart';
 import 'package:gathermap/features/chats/domain/chat_repository.dart';
 import 'package:gathermap/features/chats/domain/chat_summary.dart';
@@ -52,7 +53,10 @@ class FakeChatRepository implements ChatRepository {
   Object? failNext;
   int fetchCount = 0;
   DateTime? lastEventsSince;
-  final List<({String chatId, String senderId, String content})> sent = [];
+  final List<
+    ({String chatId, String senderId, String content, ChatImage? image})
+  >
+  sent = [];
   final List<String> readChats = [];
   int _ids = 0;
 
@@ -105,18 +109,25 @@ class FakeChatRepository implements ChatRepository {
   Future<void> send({
     required String chatId,
     required String senderId,
-    required String content,
+    String? content,
+    ChatImage? image,
   }) async {
     _maybeFail();
-    sent.add((chatId: chatId, senderId: senderId, content: content));
+    sent.add((
+      chatId: chatId,
+      senderId: senderId,
+      content: content ?? '',
+      image: image,
+    ));
     final thread = messages.putIfAbsent(chatId, () => []);
     thread.add(
       ChatMessage(
         id: 'sent-${_ids++}',
         chatId: chatId,
         senderId: senderId,
-        content: content,
+        content: content ?? '',
         sentAt: DateTime.now(),
+        hasImage: image != null,
       ),
     );
     _threads[chatId]?.add([...thread]);

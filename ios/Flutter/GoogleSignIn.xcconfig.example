@@ -1,0 +1,7 @@
+// Copy to GoogleSignIn.xcconfig (gitignored) and fill in the reversed iOS
+// client id from Google Cloud: the iOS OAuth client's "iOS URL scheme",
+// e.g. com.googleusercontent.apps.1234567890-abcdef. Info.plist registers it
+// as a URL scheme so Google's sheet can hand control back to the app.
+// Without it, Google sign-in stays on the browser flow on iOS as long as
+// GOOGLE_IOS_CLIENT_ID is not passed either.
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.REPLACE_ME

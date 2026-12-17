@@ -16,8 +16,10 @@ import '../../domain/event_guest.dart';
 import '../event_controller.dart';
 import '../event_formatters.dart';
 import '../event_guest_controller.dart';
+import '../event_photo_controller.dart';
 import 'bring_list_tab.dart';
 import 'event_form_fields.dart';
+import 'event_photos_tab.dart';
 
 /// The tabs of the event detail sheet, in display order.
 enum _DetailTab { overview, guests, chat, bring, photos }
@@ -116,6 +118,10 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   /// The shared guest controller, read once in [initState].
   late final EventGuestController _guests;
 
+  /// The shared photo controller, when the app provides one. Loaded with the
+  /// sheet so the tab shows its count before it is opened.
+  late final EventPhotoController? _photos;
+
   @override
   void initState() {
     super.initState();
@@ -129,18 +135,21 @@ class _EventDetailSheetState extends State<EventDetailSheet>
     // Kept so `dispose` can stop following the guest list without looking the
     // controller up from a deactivated context.
     _guests = context.read<EventGuestController>();
+    _photos = context.read<EventPhotoController?>();
     // Deferred so the controller's loading notification lands after this build
     // rather than during it. Loading also follows the guest list over
     // realtime until the sheet closes.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _guests.loadFor(widget.event);
+      _photos?.loadFor(widget.event.id);
     });
   }
 
   @override
   void dispose() {
     _guests.stopFollowing();
+    _photos?.stopFollowing();
     _sheetAnimation.dispose();
     _contentController.dispose();
     super.dispose();
@@ -398,6 +407,12 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         !isOrganizer &&
         RsvpRules.isOpen(event.scheduledAt, DateTime.now());
     final answer = guestController.answerOf(widget.currentUserId);
+    final photoCount = context.select<EventPhotoController?, int?>(
+      (photos) =>
+          photos != null && photos.eventId == event.id && photos.hasLoaded
+          ? photos.photos.length
+          : null,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -487,6 +502,7 @@ class _EventDetailSheetState extends State<EventDetailSheet>
                             _TabStrip(
                               active: _activeTab,
                               accent: accent,
+                              photoCount: photoCount,
                               onSelected: _selectTab,
                             ),
                             Padding(
@@ -519,14 +535,19 @@ class _EventDetailSheetState extends State<EventDetailSheet>
   /// lock at once) for the signed-in viewer. Attendance comes from the
   /// viewer's own invitation, which RLS always lets them read.
   Widget _bringTab(EventGuestController guests, Event event) {
-    final viewerId = widget.currentUserId;
-    final viewerAccepted = guests.guests.any(
-      (guest) => guest.person.id == viewerId && guest.accepted == true,
-    );
     return BringListTab(
       event: event,
-      viewerId: viewerId,
-      viewerAccepted: viewerAccepted,
+      viewerId: widget.currentUserId,
+      viewerAccepted: _viewerAccepted(guests),
+    );
+  }
+
+  /// Whether the viewer answered « Je viens »: their own invitation, which
+  /// RLS always lets them read.
+  bool _viewerAccepted(EventGuestController guests) {
+    final viewerId = widget.currentUserId;
+    return guests.guests.any(
+      (guest) => guest.person.id == viewerId && guest.accepted == true,
     );
   }
 
@@ -565,13 +586,20 @@ class _EventDetailSheetState extends State<EventDetailSheet>
         viewerId: widget.currentUserId,
       ),
       _DetailTab.bring => _bringTab(controller, event),
-      _DetailTab.photos => _EmptyTab(
-        icon: Icons.photo_camera_outlined,
-        title: 'Aucune photo',
-        message: 'Les photos partagées apparaîtront ici.',
-        colors: colors,
-        textStyles: textStyles,
-      ),
+      _DetailTab.photos =>
+        _photos == null
+            ? _EmptyTab(
+                icon: Icons.photo_camera_outlined,
+                title: 'Aucune photo',
+                message: 'Les photos partagées apparaîtront ici.',
+                colors: colors,
+                textStyles: textStyles,
+              )
+            : EventPhotosTab(
+                event: event,
+                viewerId: widget.currentUserId,
+                viewerAccepted: _viewerAccepted(controller),
+              ),
     };
   }
 }
@@ -923,11 +951,21 @@ class _TabStrip extends StatelessWidget {
     required this.active,
     required this.accent,
     required this.onSelected,
+    this.photoCount,
   });
 
   final _DetailTab active;
   final Color accent;
   final ValueChanged<_DetailTab> onSelected;
+
+  /// Shown next to « PHOTOS » once loaded, when there are any.
+  final int? photoCount;
+
+  String _labelOf(_DetailTab tab) => switch (tab) {
+    _DetailTab.photos when (photoCount ?? 0) > 0 =>
+      '${tab.label} ($photoCount)',
+    _ => tab.label,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -961,7 +999,7 @@ class _TabStrip extends StatelessWidget {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            tab.label,
+                            _labelOf(tab),
                             maxLines: 1,
                             style: context.textStyles.legendStyle.copyWith(
                               color: tab == active

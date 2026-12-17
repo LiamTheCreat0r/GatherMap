@@ -286,11 +286,12 @@ class _InfoCard extends StatelessWidget {
         ChatKind.event => 'Lancez la discussion',
       };
     }
-    if (last.senderId == viewerId) return 'Vous : ${last.content}';
+    final body = last.isPhoto ? '📷 Photo' : last.content;
+    if (last.senderId == viewerId) return 'Vous : $body';
     if (chat.kind == ChatKind.friend || last.senderName.isEmpty) {
-      return last.content;
+      return body;
     }
-    return '${last.senderName} : ${last.content}';
+    return '${last.senderName} : $body';
   }
 
   @override

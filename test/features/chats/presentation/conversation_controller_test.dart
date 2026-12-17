@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gathermap/features/chats/domain/chat_image.dart';
+import 'package:gathermap/features/chats/domain/chat_list_rules.dart';
 import 'package:gathermap/features/chats/domain/chat_message.dart';
 import 'package:gathermap/features/chats/domain/gif.dart';
 import 'package:gathermap/features/chats/domain/poll.dart';
@@ -76,6 +80,56 @@ void main() {
 
     expect(await controller.send('   '), isFalse);
     expect(repository.sent, isEmpty);
+  });
+
+  test('a photo goes out alone, without text', () async {
+    final repository = FakeChatRepository();
+    final controller = _controller(repository);
+    controller.open('chat-1');
+    await _settle();
+
+    final photo = ChatImage(bytes: Uint8List(10), mimeType: 'image/jpeg');
+    final sent = await controller.send('  ', image: photo);
+    await _settle();
+
+    expect(sent, isTrue);
+    expect(repository.sent.single.image, same(photo));
+    expect(repository.sent.single.content, isEmpty);
+    expect(controller.messages.single.hasImage, isTrue);
+  });
+
+  test('a photo keeps its caption', () async {
+    final repository = FakeChatRepository();
+    final controller = _controller(repository);
+    controller.open('chat-1');
+    await _settle();
+
+    await controller.send(
+      ' Vue du sommet ',
+      image: ChatImage(bytes: Uint8List(10), mimeType: 'image/png'),
+    );
+
+    expect(repository.sent.single.content, 'Vue du sommet');
+    expect(repository.sent.single.image, isNotNull);
+  });
+
+  test('a photo over 5 MB is refused before the upload', () async {
+    final repository = FakeChatRepository();
+    final controller = _controller(repository);
+    controller.open('chat-1');
+    await _settle();
+
+    final sent = await controller.send(
+      '',
+      image: ChatImage(
+        bytes: Uint8List(ChatRules.maxImageBytes + 1),
+        mimeType: 'image/jpeg',
+      ),
+    );
+
+    expect(sent, isFalse);
+    expect(repository.sent, isEmpty);
+    expect(controller.sendError, contains('5 Mo'));
   });
 
   test('a failed send keeps the thread and reports why', () async {

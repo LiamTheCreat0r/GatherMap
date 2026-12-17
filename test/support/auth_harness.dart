@@ -14,10 +14,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// on what the controller makes of what comes back, without a network.
 ///
 /// Pass `initialize: false` to hand the controller to `AuthGate` uninitialized,
-/// which is what exercises the gate's own session restore.
+/// which is what exercises the gate's own session restore. [nativeSignIn]
+/// stands in for the device's Google/Apple sheets.
 Future<AuthController> authController(
   Future<http.Response> Function(http.Request request) handler, {
   bool initialize = true,
+  NativeSignIn? nativeSignIn,
 }) async {
   final client = SupabaseClient(
     'http://localhost:9999',
@@ -41,7 +43,10 @@ Future<AuthController> authController(
       persistSession: true,
     ),
   );
-  final controller = AuthController(service: SupabaseService(client: client));
+  final controller = AuthController(
+    service: SupabaseService(client: client),
+    nativeSignIn: nativeSignIn,
+  );
 
   addTearDown(controller.dispose);
   addTearDown(client.dispose);

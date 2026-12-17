@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/supabase/realtime_signals.dart';
@@ -7,7 +10,7 @@ import '../../../models/supadart_header.dart';
 import 'chat_mapper.dart';
 
 /// Raw access to `chat`, `message`, `chat_read`, `chat_summaries()` and the
-/// realtime changes behind the Messages list.
+/// realtime changes behind the Messages list, and the `chat-images` bucket.
 ///
 /// Rows travel as maps keyed by [ChatColumns]; only [ChatMapper] turns them
 /// into domain objects.
@@ -116,6 +119,42 @@ class ChatRemoteDataSource {
         ),
       ],
     );
+  }
+
+  /// How long a photo's signed URL stays valid.
+  static const imageUrlLifetime = Duration(hours: 24);
+
+  StorageFileApi get _images => client.storage.from(ChatColumns.imageBucket);
+
+  Future<void> uploadImage(
+    String path,
+    Uint8List bytes, {
+    required String contentType,
+  }) async {
+    await _images.uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: contentType),
+    );
+  }
+
+  Future<void> removeImages(List<String> paths) async {
+    if (paths.isEmpty) return;
+    await _images.remove(paths);
+  }
+
+  /// Signed URLs of [paths]; a path that cannot be signed is left out.
+  Future<Map<String, String>> signImages(List<String> paths) async {
+    if (paths.isEmpty) return const {};
+    final results = await _images.createSignedUrls(
+      paths,
+      imageUrlLifetime.inSeconds,
+    );
+    return {
+      for (final result in results)
+        if (result case SignedUrlSuccess(:final path, :final signedUrl))
+          path: signedUrl,
+    };
   }
 
   Future<void> upsertRead({
