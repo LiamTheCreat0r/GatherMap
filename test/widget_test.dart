@@ -23,6 +23,8 @@ import 'package:gathermap/features/events/domain/event_guest_repository.dart';
 import 'package:gathermap/features/events/domain/event_repository.dart';
 import 'package:gathermap/features/events/presentation/widgets/event_detail_sheet.dart';
 
+import 'support/fake_event_photo_repository.dart';
+
 /// A no-op MapLibre platform used while the navbar shell is under test.
 ///
 /// [NavBarShell] holds every tab in an [IndexedStack] and only builds a tab
@@ -113,6 +115,7 @@ Widget _shell({List<Event> events = const []}) {
     dependencies: AppDependencies(
       eventRepository: _InMemoryEventRepository(events),
       eventGuestRepository: _EmptyGuestRepository(),
+      eventPhotoRepository: FakeEventPhotoRepository(signUrls: false),
     ),
     child: MaterialApp(
       theme: AppThemes.lightTheme,
