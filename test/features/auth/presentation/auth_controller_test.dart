@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../support/auth_harness.dart';
+import '../../../support/fake_native_sign_in.dart';
 
 Session _session({
   String id = 'user-1',
@@ -351,6 +352,134 @@ void main() {
     test('is true only for a user with an empty identity list', () {
       expect(isAlreadyRegisteredSignUp(response(identities: [])), isTrue);
       expect(isAlreadyRegisteredSignUp(response()), isFalse);
+    });
+  });
+
+  group('signInWithProvider', () {
+    test('a Google token from the native sheet opens a session', () async {
+      final requests = <http.Request>[];
+      final native = FakeNativeSignIn(
+        result: (_) => const SocialCredential(idToken: 'google-id-token'),
+      );
+      final controller = await authController((request) async {
+        requests.add(request);
+        return jsonResponse(sessionJson());
+      }, nativeSignIn: native);
+
+      final ok = await controller.signInWithProvider(SocialProvider.google);
+      // The session arrives through the auth stream.
+      await pumpEventQueue();
+
+      expect(ok, isTrue);
+      expect(native.requested, [SocialProvider.google]);
+      expect(requests, hasLength(1));
+      expect(requests.single.url.path, '/auth/v1/token');
+      expect(requests.single.url.queryParameters['grant_type'], 'id_token');
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['provider'], 'google');
+      expect(body['id_token'], 'google-id-token');
+      expect(body['nonce'], isNull);
+      expect(controller.isSignedIn, isTrue);
+      expect(controller.userId, 'user-1');
+      expect(controller.error, isNull);
+    });
+
+    test('Apple sends Supabase the raw nonce', () async {
+      Map<String, dynamic>? body;
+      final controller = await authController(
+        (request) async {
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          return jsonResponse(sessionJson());
+        },
+        nativeSignIn: FakeNativeSignIn(
+          result: (_) => const SocialCredential(
+            idToken: 'apple-id-token',
+            rawNonce: 'raw-nonce',
+          ),
+        ),
+      );
+
+      final ok = await controller.signInWithProvider(SocialProvider.apple);
+
+      expect(ok, isTrue);
+      expect(body?['provider'], 'apple');
+      expect(body?['id_token'], 'apple-id-token');
+      expect(body?['nonce'], 'raw-nonce');
+    });
+
+    test('closing the sheet is neither a sign-in nor a failure', () async {
+      var calls = 0;
+      final controller = await authController((request) async {
+        calls++;
+        return jsonResponse(sessionJson());
+      }, nativeSignIn: FakeNativeSignIn(result: (_) => null));
+
+      final ok = await controller.signInWithProvider(SocialProvider.google);
+
+      expect(ok, isTrue);
+      expect(calls, 0);
+      expect(controller.isSignedIn, isFalse);
+      expect(controller.error, isNull);
+      expect(controller.isLoading, isFalse);
+    });
+
+    test('a sheet failure is reported with its French message', () async {
+      final controller = await authController(
+        (request) async => jsonResponse(sessionJson()),
+        nativeSignIn: FakeNativeSignIn(
+          result: (_) => throw const SocialSignInException(
+            'La connexion avec Google a échoué. Réessayez.',
+          ),
+        ),
+      );
+
+      final ok = await controller.signInWithProvider(SocialProvider.google);
+
+      expect(ok, isFalse);
+      expect(controller.isSignedIn, isFalse);
+      expect(
+        authErrorMessage(controller.error),
+        'La connexion avec Google a échoué. Réessayez.',
+      );
+    });
+
+    test('a token Supabase refuses is reported in French', () async {
+      final controller = await authController(
+        (request) async => authErrorResponse(
+          400,
+          'bad_oauth_callback',
+          'Unacceptable audience in id_token: [some-client-id]',
+        ),
+        nativeSignIn: FakeNativeSignIn(
+          result: (_) => const SocialCredential(idToken: 'google-id-token'),
+        ),
+      );
+
+      final ok = await controller.signInWithProvider(SocialProvider.google);
+
+      expect(ok, isFalse);
+      expect(controller.isSignedIn, isFalse);
+      expect(
+        authErrorMessage(controller.error),
+        'La connexion n\'est pas encore configurée sur le serveur. '
+        'Réessayez plus tard.',
+      );
+    });
+
+    test('without a native sheet, the browser flow is used instead', () async {
+      var tokenRequests = 0;
+      final native = FakeNativeSignIn(available: {SocialProvider.google});
+      final controller = await authController((request) async {
+        if (request.url.path == '/auth/v1/token') tokenRequests++;
+        return jsonResponse(sessionJson());
+      }, nativeSignIn: native);
+
+      // Apple has no sheet here (Android, web): it goes to the browser, which
+      // the test platform cannot open — what matters is that no sheet showed.
+      await controller.signInWithProvider(SocialProvider.apple);
+
+      expect(native.requested, isEmpty);
+      expect(tokenRequests, 0);
     });
   });
 

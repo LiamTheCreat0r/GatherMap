@@ -1,7 +1,6 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/theme/app_themes.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -26,7 +25,7 @@ class GoogleSignInButton extends StatelessWidget {
         width: _logoSize,
         height: _logoSize,
       ),
-      onPressed: () => startOAuthSignIn(context, OAuthProvider.google),
+      onPressed: () => startSocialSignIn(context, SocialProvider.google),
     );
   }
 }
@@ -43,21 +42,25 @@ class AppleSignInButton extends StatelessWidget {
       label: 'Continuer avec Apple',
       isLoading: isLoading,
       leading: const Icon(Icons.apple, size: _logoSize + 4),
-      onPressed: () => startOAuthSignIn(context, OAuthProvider.apple),
+      onPressed: () => startSocialSignIn(context, SocialProvider.apple),
     );
   }
 }
 
-/// Starts the browser sign-in with [provider], reporting a launch failure in a
-/// snack bar. The session itself arrives later through the deep link.
-Future<void> startOAuthSignIn(
+/// Signs in with [provider], natively when the device offers it and through
+/// the browser otherwise, reporting a failure in a snack bar.
+///
+/// Either way the session shows up on `AuthController.session` (straight from
+/// the native sheet, or later through the deep link), and `AuthGate` takes it
+/// from there. Closing the native sheet shows nothing.
+Future<void> startSocialSignIn(
   BuildContext context,
-  OAuthProvider provider,
+  SocialProvider provider,
 ) async {
   final auth = context.read<AuthController>();
   final messenger = ScaffoldMessenger.of(context);
-  final launched = await auth.signInWithOAuth(provider);
-  if (launched) return;
+  final ok = await auth.signInWithProvider(provider);
+  if (ok) return;
 
   messenger.showSnackBar(SnackBar(content: Text(authErrorMessage(auth.error))));
 }
