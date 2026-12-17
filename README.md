@@ -111,9 +111,60 @@ trade-off of an identifier-first login.
    paste the id and secret into Authentication → Providers.
 4. **Apple** — needs a paid Apple Developer account (Service ID + key). App
    Store guideline 4.8 makes it mandatory as soon as Google sign-in is offered.
-5. **Deep link scheme** — `app.gathermap` is both the bundle id and the URL
+5. **Native Google/Apple sheets** — optional, see
+   [Native Google and Apple sign-in](#native-google-and-apple-sign-in). Without
+   them both buttons keep using the browser.
+6. **Deep link scheme** — `app.gathermap` is both the bundle id and the URL
    scheme. Renaming it means editing the two platform files above, the Supabase
    redirect list, and rebuilding.
+
+### Native Google and Apple sign-in
+
+« Continuer avec Google » opens Google's own account sheet on Android and iOS,
+and « Continuer avec Apple » the system sheet on iOS. The sheet returns an ID
+token that Supabase verifies (`signInWithIdToken`), so there is no browser
+round trip and no deep link. Apple on Android, and both on the web, keep the
+browser flow; so does Google in any build without its client ids.
+
+**Google** — in Google Cloud Console → APIs & Services → Credentials, in the
+project that holds the existing Web client:
+
+1. **Web application** client (the one Supabase already uses): its id is
+   `GOOGLE_WEB_CLIENT_ID`. Android needs it to get an ID token at all.
+2. **Android** client: package `app.gathermap` and the **SHA-1** of each
+   signing key — the debug key (`keytool -list -v -keystore
+   ~/.android/debug.keystore -alias androiddebugkey -storepass android`) and
+   the CI release keystore. Nothing from it goes in the app; Google matches the
+   APK's signature. A missing SHA-1 shows « La connexion avec Google n'est pas
+   configurée… ».
+3. **iOS** client: bundle id `app.gathermap`. Its id is `GOOGLE_IOS_CLIENT_ID`;
+   copy `ios/Flutter/GoogleSignIn.xcconfig.example` to
+   `ios/Flutter/GoogleSignIn.xcconfig` (gitignored) and put its "iOS URL scheme"
+   (the reversed id) in `GOOGLE_REVERSED_CLIENT_ID`.
+4. Supabase → Authentication → Providers → Google: add the Web **and** iOS ids
+   to **Client IDs** (comma-separated, Web first), so tokens issued for either
+   audience are accepted. If iOS sign-in is refused with a nonce error, turn on
+   **Skip nonce checks** there (Google's iOS SDK adds a nonce of its own).
+
+Then add the ids to `.env` (and `GOOGLE_WEB_CLIENT_ID` as a repository secret,
+which the CI APK build passes along):
+
+```
+GOOGLE_WEB_CLIENT_ID=1234-abc.apps.googleusercontent.com
+GOOGLE_IOS_CLIENT_ID=1234-def.apps.googleusercontent.com
+```
+
+**Apple** (paid Apple Developer account):
+
+1. Certificates, Identifiers & Profiles → the App ID `app.gathermap` → enable
+   **Sign in with Apple**. The app already declares it in
+   `ios/Runner/Runner.entitlements`; a team without the capability (e.g. a free
+   personal team) cannot sign a device build with it.
+2. Supabase → Authentication → Providers → Apple: add `app.gathermap` to
+   **Client IDs**, next to the Service ID the browser flow uses.
+
+Apple only shares the name on the very first sign-in, so names still come from
+onboarding.
 
 ### Email delivery
 
