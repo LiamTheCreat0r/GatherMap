@@ -20,17 +20,30 @@ Poll _poll({bool multiple = false, Map<String, Set<String>>? votes}) => Poll(
 void main() {
   group('toggled', () {
     test('a single-choice poll moves the answer', () {
-      final poll = _poll(votes: {'a': {'me'}});
+      final poll = _poll(
+        votes: {
+          'a': {'me'},
+        },
+      );
       expect(poll.toggled('me', 'b'), {'b'});
     });
 
     test('tapping the picked option withdraws it', () {
-      final poll = _poll(votes: {'a': {'me'}});
+      final poll = _poll(
+        votes: {
+          'a': {'me'},
+        },
+      );
       expect(poll.toggled('me', 'a'), isEmpty);
     });
 
     test('a multiple-choice poll adds and removes', () {
-      final poll = _poll(multiple: true, votes: {'a': {'me'}});
+      final poll = _poll(
+        multiple: true,
+        votes: {
+          'a': {'me'},
+        },
+      );
       expect(poll.toggled('me', 'b'), {'a', 'b'});
       expect(poll.toggled('me', 'a'), isEmpty);
     });
@@ -83,9 +96,15 @@ void main() {
   });
 
   test('GifRules only lets GIPHY addresses through', () {
-    expect(GifRules.isAllowedUrl('https://media3.giphy.com/media/x/200w.gif'), isTrue);
+    expect(
+      GifRules.isAllowedUrl('https://media3.giphy.com/media/x/200w.gif'),
+      isTrue,
+    );
     expect(GifRules.isAllowedUrl('https://i.giphy.com/x.gif'), isTrue);
     expect(GifRules.isAllowedUrl('http://media.giphy.com/x.gif'), isFalse);
-    expect(GifRules.isAllowedUrl('https://media.giphy.com.evil.io/x.gif'), isFalse);
+    expect(
+      GifRules.isAllowedUrl('https://media.giphy.com.evil.io/x.gif'),
+      isFalse,
+    );
   });
 }

@@ -262,22 +262,20 @@ class ChatMapper {
     };
   }
 
-  static Object _pollError(String message) => ChatException(
-    switch (message) {
-      'poll_not_participant' => 'Vous ne participez plus à cette conversation.',
-      'poll_closed' => 'Ce sondage est clos.',
-      'poll_single_choice' => 'Ce sondage n’accepte qu’une seule réponse.',
-      'poll_invalid_choice' => 'Cette réponse n’existe plus.',
-      'poll_not_author' => 'Seul l’auteur du sondage peut le clore.',
-      'poll_invalid_question' =>
-        'La question doit faire entre 1 et ${PollRules.maxQuestionLength} '
-            'caractères.',
-      'poll_invalid_options' =>
-        'Proposez entre ${PollRules.minOptions} et ${PollRules.maxOptions} '
-            'réponses différentes.',
-      _ => 'Action refusée par le serveur.',
-    },
-  );
+  static Object _pollError(String message) => ChatException(switch (message) {
+    'poll_not_participant' => 'Vous ne participez plus à cette conversation.',
+    'poll_closed' => 'Ce sondage est clos.',
+    'poll_single_choice' => 'Ce sondage n’accepte qu’une seule réponse.',
+    'poll_invalid_choice' => 'Cette réponse n’existe plus.',
+    'poll_not_author' => 'Seul l’auteur du sondage peut le clore.',
+    'poll_invalid_question' =>
+      'La question doit faire entre 1 et ${PollRules.maxQuestionLength} '
+          'caractères.',
+    'poll_invalid_options' =>
+      'Proposez entre ${PollRules.minOptions} et ${PollRules.maxOptions} '
+          'réponses différentes.',
+    _ => 'Action refusée par le serveur.',
+  });
 
   static int _int(Object? value) => switch (value) {
     final int number => number,

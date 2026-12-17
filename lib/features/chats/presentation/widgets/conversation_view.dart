@@ -194,7 +194,9 @@ class _Bubble extends StatelessWidget {
                   children: [
                     Text(
                       message.content,
-                      style: textStyles.bodyTextStyle.copyWith(color: foreground),
+                      style: textStyles.bodyTextStyle.copyWith(
+                        color: foreground,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -222,7 +224,11 @@ class _PollBubble extends StatelessWidget {
   final ChatMessage message;
   final ConversationController controller;
 
-  Future<void> _vote(BuildContext context, String pollId, String optionId) async {
+  Future<void> _vote(
+    BuildContext context,
+    String pollId,
+    String optionId,
+  ) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final failure = await controller.vote(pollId, optionId);
     if (failure != null) {

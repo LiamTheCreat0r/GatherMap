@@ -111,7 +111,9 @@ class PollCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!poll.isClosed && poll.isAuthor(viewerId) && onClose != null)
+                if (!poll.isClosed &&
+                    poll.isAuthor(viewerId) &&
+                    onClose != null)
                   TextButton(
                     key: ValueKey('poll-close-${poll.id}'),
                     onPressed: busy ? null : onClose,

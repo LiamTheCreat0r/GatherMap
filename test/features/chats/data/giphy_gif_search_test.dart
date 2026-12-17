@@ -14,9 +14,7 @@ Map<String, dynamic> _item(String id, {String host = 'media1.giphy.com'}) => {
       'width': '200',
       'height': '150',
     },
-    'fixed_width_downsampled': {
-      'url': 'https://$host/media/$id/200w_d.gif',
-    },
+    'fixed_width_downsampled': {'url': 'https://$host/media/$id/200w_d.gif'},
   },
 };
 
@@ -44,7 +42,10 @@ void main() {
     expect(asked.queryParameters['api_key'], 'key');
     expect(gifs, hasLength(1), reason: 'a non-GIPHY address is dropped');
     expect(gifs.single.url, 'https://media1.giphy.com/media/a/200w.gif');
-    expect(gifs.single.previewUrl, 'https://media1.giphy.com/media/a/200w_d.gif');
+    expect(
+      gifs.single.previewUrl,
+      'https://media1.giphy.com/media/a/200w_d.gif',
+    );
     expect(gifs.single.aspectRatio, closeTo(200 / 150, 0.001));
   });
 

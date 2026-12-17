@@ -132,8 +132,7 @@ class ConversationController extends BaseController {
 
   /// Sends [gif]. Same contract as [send].
   Future<bool> sendGif(Gif gif) => _post(
-    (chatId) =>
-        _repository.sendGif(chatId: chatId, senderId: userId, gif: gif),
+    (chatId) => _repository.sendGif(chatId: chatId, senderId: userId, gif: gif),
   );
 
   /// Posts [draft] as a poll. Same contract as [send]; a draft that breaks

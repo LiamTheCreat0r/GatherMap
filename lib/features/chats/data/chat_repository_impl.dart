@@ -75,7 +75,9 @@ class SupabaseChatRepository implements ChatRepository {
     required Gif gif,
   }) {
     if (!GifRules.isAllowedUrl(gif.url)) {
-      return Future.error(const ChatException('Ce GIF ne peut pas être envoyé.'));
+      return Future.error(
+        const ChatException('Ce GIF ne peut pas être envoyé.'),
+      );
     }
     return _guard(
       () => _source.insertMessage(
@@ -110,10 +112,8 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> vote({
-    required String pollId,
-    required Set<String> optionIds,
-  }) => _guard(() => _source.votePoll(pollId, optionIds.toList()));
+  Future<void> vote({required String pollId, required Set<String> optionIds}) =>
+      _guard(() => _source.votePoll(pollId, optionIds.toList()));
 
   @override
   Future<void> closePoll(String pollId) =>

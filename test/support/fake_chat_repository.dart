@@ -30,7 +30,9 @@ class FakeChatRepository implements ChatRepository {
          for (final entry in messages.entries) entry.key: [...entry.value],
        },
        eventChats = {...eventChats},
-       polls = {for (final entry in polls.entries) entry.key: [...entry.value]};
+       polls = {
+         for (final entry in polls.entries) entry.key: [...entry.value],
+       };
 
   final String userId;
   final Map<String, List<Poll>> polls;
@@ -169,20 +171,22 @@ class FakeChatRepository implements ChatRepository {
       kind: MessageKind.poll,
     );
     final options = draft.cleanOptions;
-    polls.putIfAbsent(chatId, () => []).add(
-      Poll(
-        id: id,
-        messageId: message.id,
-        chatId: chatId,
-        authorId: userId,
-        question: draft.cleanQuestion,
-        allowsMultiple: draft.allowsMultiple,
-        options: [
-          for (var i = 0; i < options.length; i++)
-            PollOption(id: '$id-o$i', label: options[i]),
-        ],
-      ),
-    );
+    polls
+        .putIfAbsent(chatId, () => [])
+        .add(
+          Poll(
+            id: id,
+            messageId: message.id,
+            chatId: chatId,
+            authorId: userId,
+            question: draft.cleanQuestion,
+            allowsMultiple: draft.allowsMultiple,
+            options: [
+              for (var i = 0; i < options.length; i++)
+                PollOption(id: '$id-o$i', label: options[i]),
+            ],
+          ),
+        );
     _post(message);
     pollChanges.add(null);
   }
