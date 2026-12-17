@@ -38,7 +38,8 @@ Configuration is compile-time. `.env` is gitignored and holds `SUPABASE_URL`
 and `SUPABASE_PUBLISHABLE_KEY`, plus the optional `KLIPY_API_KEY` (a free key
 from <https://partner.klipy.com>; a key in testing mode is limited to 100
 requests per hour) that turns on GIFs in the chat; without it the composer
-offers polls only:
+offers polls only. The optional `FIREBASE_*` keys turn on push notifications
+on Android (see [Push notifications](#push-notifications-android)):
 
 ```bash
 flutter pub get
@@ -230,6 +231,83 @@ takes; nothing to click in the dashboard. It replaces the old hand-made
 `event_photos` table. Files left behind by a deleted event or account stay in
 the bucket but can no longer be read; clear them from the Storage page if
 needed.
+
+## Push notifications (Android)
+
+An event invitation (direct or through a circle), a friend request and an
+accepted request send a push notification; tapping it opens the event on the
+map or the account page. **Supabase decides who is notified; Firebase Cloud
+Messaging only delivers** (Android cannot wake a closed app any other way):
+
+```
+event_invitation / event_circle / friend
+  → triggers insert a public.notification row (not to oneself, not from
+    someone the recipient blocked, once per recipient and event)
+  → a trigger posts it to the send-push Edge Function (pg_net)
+  → the function sends it to the recipient's device_token rows through FCM
+```
+
+Everything server-side is in
+`supabase/migrations/20261217180000_push_notifications.sql` and
+`supabase/functions/send-push/`. Without the steps below the app works as
+before: no prompt, no token, and notifications are recorded but never sent.
+
+### One-time setup
+
+1. **Firebase project** (free plan): in <https://console.firebase.google.com>,
+   create a project, then *Add app → Android* with the package
+   `app.gathermap`. No `google-services.json` goes in the repo: copy four of
+   its values into `.env` (and as repository secrets for CI):
+
+   ```
+   FIREBASE_API_KEY=...              # client[0].api_key[0].current_key
+   FIREBASE_APP_ID=1:...:android:... # client[0].client_info.mobilesdk_app_id
+   FIREBASE_MESSAGING_SENDER_ID=...  # project_info.project_number
+   FIREBASE_PROJECT_ID=...           # project_info.project_id
+   ```
+
+2. **Service account for sending**: *Project settings → Service accounts →
+   Generate new private key*, then store it and a random shared secret in the
+   function's secrets (and delete the downloaded file):
+
+   ```bash
+   supabase secrets set FIREBASE_SERVICE_ACCOUNT="$(jq -c . service-account.json)"
+   supabase secrets set PUSH_SECRET="$(openssl rand -hex 32)"
+   ```
+
+3. **Deploy the function and the schema**. `--no-verify-jwt` because the
+   caller is the database, which checks in with `PUSH_SECRET` instead:
+
+   ```bash
+   supabase functions deploy send-push --no-verify-jwt
+   supabase db push
+   ```
+
+4. **Tell the database where to send**, in the SQL editor (same secret as
+   step 2):
+
+   ```sql
+   select vault.create_secret(
+     'https://<project-ref>.supabase.co/functions/v1/send-push',
+     'push_function_url'
+   );
+   select vault.create_secret('<PUSH_SECRET>', 'push_secret');
+   ```
+
+When something does not arrive: `public.notification` shows what was queued
+(`sent_at` is set once the function ran), `net._http_response` the function's
+answers, and the function's logs FCM's refusals. Tokens FCM no longer knows are
+deleted by the function.
+
+The app asks for the permission once, the first time the tabs are shown after
+signing in; **Paramètres → Notifications** asks again or explains how to turn
+them on in Android's settings. Signing out removes the device's token.
+
+**iOS is not wired yet.** It needs a paid Apple Developer account, an APNs key
+uploaded to Firebase, the Push Notifications capability (`aps-environment` in
+`Runner.entitlements`), the `remote-notification` background mode, an iOS
+deployment target of 15, and an iOS branch in
+`FirebasePushMessaging.fromEnvironment`.
 
 ## Dart type generation
 

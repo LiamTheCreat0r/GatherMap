@@ -50,6 +50,11 @@ import '../../features/invitations/data/event_invite_remote_data_source.dart';
 import '../../features/invitations/data/event_invite_repository_impl.dart';
 import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
+import '../../features/notifications/data/firebase_push_messaging.dart';
+import '../../features/notifications/data/supabase_device_token_repository.dart';
+import '../../features/notifications/domain/device_token_repository.dart';
+import '../../features/notifications/domain/push_messaging.dart';
+import '../../features/notifications/presentation/push_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 import '../../features/updates/data/github_release_repository.dart';
 import '../../features/updates/data/ota_update_installer.dart';
@@ -72,7 +77,8 @@ class AppDependencies {
   /// fakes. [nativeSignIn] replaces the device's Google/Apple sheets,
   /// [photoPicker] / [photoSaver] the device's gallery and camera,
   /// [updateRepository] / [updateInstaller] GitHub and the `ota_update`
-  /// plugin, and [gifSearch] KLIPY.
+  /// plugin, [gifSearch] KLIPY, and [pushMessaging] / [deviceTokenRepository]
+  /// / [pushPromptStore] Firebase, the token functions and the device storage.
   AppDependencies({
     NativeSignIn? nativeSignIn,
     SupabaseService? service,
@@ -89,13 +95,18 @@ class AppDependencies {
     UpdateRepository? updateRepository,
     UpdateInstaller? updateInstaller,
     GifSearch? gifSearch,
+    PushMessaging? pushMessaging,
+    DeviceTokenRepository? deviceTokenRepository,
+    PushPromptStore? pushPromptStore,
   }) : _service = service ?? SupabaseService(),
        nativeSignIn = nativeSignIn ?? DeviceNativeSignIn(),
        photoPicker = photoPicker ?? DevicePhotoPicker(),
        photoSaver = photoSaver ?? devicePhotoSaver(),
        updateRepository = updateRepository ?? GitHubReleaseRepository(),
        updateInstaller = updateInstaller ?? const OtaUpdateInstaller(),
-       gifSearch = gifSearch ?? KlipyGifSearch.fromEnvironment() {
+       gifSearch = gifSearch ?? KlipyGifSearch.fromEnvironment(),
+       pushMessaging = pushMessaging ?? FirebasePushMessaging.fromEnvironment(),
+       pushPromptStore = pushPromptStore ?? SharedPreferencesPushPromptStore() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -144,6 +155,8 @@ class AppDependencies {
           CircleRemoteDataSource(_service),
           const CircleMapper(),
         );
+    this.deviceTokenRepository =
+        deviceTokenRepository ?? SupabaseDeviceTokenRepository(_service);
   }
 
   final SupabaseService _service;
@@ -192,6 +205,16 @@ class AppDependencies {
   /// GIF search for the chat composer; `null` (no GIFs offered) when
   /// `KLIPY_API_KEY` is not set at build time.
   final GifSearch? gifSearch;
+
+  /// The device's push channel (FCM on Android); [NoPushMessaging] when the
+  /// `FIREBASE_*` defines are not set.
+  final PushMessaging pushMessaging;
+
+  /// Which devices the server sends the user's notifications to.
+  late final DeviceTokenRepository deviceTokenRepository;
+
+  /// Remembers that the notification permission was asked.
+  final PushPromptStore pushPromptStore;
 
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
@@ -268,6 +291,20 @@ Widget buildProviderScope({
       ChangeNotifierProxyProvider<AuthController, FriendController>(
         create: (_) => FriendController(deps.friendRepository),
         update: (_, auth, friends) => friends!..syncSession(auth.userId),
+      ),
+      // Push notifications follow the session too. The device's token is
+      // removed before a sign-out, while the session can still do it.
+      ChangeNotifierProxyProvider<AuthController, PushController>(
+        create: (context) {
+          final push = PushController(
+            deps.pushMessaging,
+            deps.deviceTokenRepository,
+            deps.pushPromptStore,
+          );
+          context.read<AuthController>().addSignOutHook(push.unregister);
+          return push;
+        },
+        update: (_, auth, push) => push!..syncSession(auth.userId),
       ),
     ],
     child: child,

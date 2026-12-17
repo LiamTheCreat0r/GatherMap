@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show VoidCallback, visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/logging/logs.dart';
 import '../../../core/state/base_controller.dart';
 import '../domain/email_account_status.dart';
 import '../domain/native_sign_in.dart';
@@ -42,6 +43,11 @@ class AuthController extends BaseController {
     : _nativeSignIn = nativeSignIn ?? const NoNativeSignIn();
 
   final NativeSignIn _nativeSignIn;
+
+  /// How long [signOut] waits for each hook added by [addSignOutHook].
+  static const Duration signOutHookTimeout = Duration(seconds: 3);
+
+  final List<Future<void> Function()> _signOutHooks = [];
 
   StreamSubscription<AuthState>? _authSubscription;
   Session? _session;
@@ -321,9 +327,31 @@ class AuthController extends BaseController {
     return true;
   }
 
+  /// Registers [hook] to run at the start of [signOut], while the session
+  /// still exists: push notifications use it to remove the device's token.
+  /// Hooks are best effort: a failure or a hook slower than
+  /// [signOutHookTimeout] never stops the sign-out. Returns a callback that
+  /// removes the hook.
+  VoidCallback addSignOutHook(Future<void> Function() hook) {
+    _signOutHooks.add(hook);
+    return () => _signOutHooks.remove(hook);
+  }
+
+  Future<void> _runSignOutHooks() async {
+    for (final hook in List.of(_signOutHooks)) {
+      try {
+        await hook().timeout(signOutHookTimeout);
+      } on Object catch (error, stack) {
+        Logs.warning('Sign-out hook failed', error, stack);
+      }
+    }
+  }
+
   /// Signs out and drops the local session. The profile cache is cleared by
-  /// `ProfileController.syncSession`, which follows [userId].
+  /// `ProfileController.syncSession`, which follows [userId]. The hooks added
+  /// by [addSignOutHook] run first.
   Future<void> signOut() => runAction(() async {
+    await _runSignOutHooks();
     await client.auth.signOut();
     _session = null;
     _setPendingConfirmationEmail(null);

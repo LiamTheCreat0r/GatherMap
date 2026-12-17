@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Push notifications (lib/features/notifications). The channel is created
+     by MainActivity; its id is also what supabase/functions/send-push sends
+     as android.notification.channel_id. -->
+<resources>
+    <string name="notification_channel_id" translatable="false">gathermap_default</string>
+    <string name="notification_channel_name">Invitations et amis</string>
+    <string name="notification_channel_description">Invitations aux événements et demandes d’ami</string>
+    <!-- The logo orange (CustomColors.accentColor). -->
+    <color name="notification_accent">#FF8000</color>
+</resources>

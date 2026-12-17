@@ -617,4 +617,62 @@ void main() {
       expect(controller.error, contains('42501'));
     });
   });
+
+  group('sign-out hooks', () {
+    Future<(AuthController, List<String>)> signedIn() async {
+      final paths = <String>[];
+      final controller = await authController((request) async {
+        paths.add('${request.method} ${request.url.path}');
+        return request.url.path == '/auth/v1/token'
+            ? jsonResponse(sessionJson())
+            : jsonResponse({}, 204);
+      });
+      await controller.signIn(
+        email: 'camille@example.com',
+        password: 'secret123',
+      );
+      await pumpEventQueue();
+      paths.clear();
+      return (controller, paths);
+    }
+
+    test('run before the logout, while the session still exists', () async {
+      final (controller, paths) = await signedIn();
+      final seen = <String>[];
+      controller.addSignOutHook(() async {
+        seen.add('signed in: ${controller.isSignedIn}, sent: $paths');
+      });
+
+      await controller.signOut();
+
+      expect(seen, ['signed in: true, sent: []']);
+      expect(paths, ['POST /auth/v1/logout']);
+      expect(controller.isSignedIn, isFalse);
+    });
+
+    test('a failing hook never stops the sign-out', () async {
+      final (controller, _) = await signedIn();
+      var second = false;
+      controller
+        ..addSignOutHook(() async => throw Exception('offline'))
+        ..addSignOutHook(() async => second = true);
+
+      await controller.signOut();
+
+      expect(second, isTrue);
+      expect(controller.isSignedIn, isFalse);
+      expect(controller.hasError, isFalse);
+    });
+
+    test('a removed hook no longer runs', () async {
+      final (controller, _) = await signedIn();
+      var ran = false;
+      final remove = controller.addSignOutHook(() async => ran = true);
+      remove();
+
+      await controller.signOut();
+
+      expect(ran, isFalse);
+    });
+  });
 }

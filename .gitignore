@@ -53,3 +53,6 @@ app.*.map.json
 # but the migrations are the schema's history and must be committed.
 supabase/*
 !supabase/migrations/
+# Edge Functions are code the database calls (send-push), so they are tracked
+# too. Their secrets live in `supabase secrets`, never in these files.
+!supabase/functions/
