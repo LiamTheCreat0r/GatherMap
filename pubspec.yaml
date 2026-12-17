@@ -67,6 +67,7 @@ dependencies:
 
     # remembers the light/dark choice made on the account page across launches
     shared_preferences: ^2.5.6
+    ota_update: ^7.1.0
 
 dev_dependencies:
     flutter_test:

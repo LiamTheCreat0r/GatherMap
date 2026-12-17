@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/supabase/supabase_service.dart';
+import '../config/build_info.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/chats/data/chat_mapper.dart';
 import '../../features/chats/data/chat_remote_data_source.dart';
@@ -40,6 +41,11 @@ import '../../features/invitations/data/event_invite_repository_impl.dart';
 import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
+import '../../features/updates/data/github_release_repository.dart';
+import '../../features/updates/data/ota_update_installer.dart';
+import '../../features/updates/domain/update_installer.dart';
+import '../../features/updates/domain/update_repository.dart';
+import '../../features/updates/presentation/update_controller.dart';
 
 /// The concrete implementations the app runs against.
 ///
@@ -51,7 +57,8 @@ class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
   /// [eventInviteRepository], [friendRepository], [chatRepository] and
   /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
-  /// on in-memory fakes.
+  /// on in-memory fakes. [updateRepository] and [updateInstaller] replace
+  /// GitHub and the `ota_update` plugin.
   AppDependencies({
     SupabaseService? service,
     EventRepository? eventRepository,
@@ -61,7 +68,11 @@ class AppDependencies {
     FriendRepository? friendRepository,
     ChatRepository? chatRepository,
     CircleRepository? circleRepository,
-  }) : _service = service ?? SupabaseService() {
+    UpdateRepository? updateRepository,
+    UpdateInstaller? updateInstaller,
+  }) : _service = service ?? SupabaseService(),
+       updateRepository = updateRepository ?? GitHubReleaseRepository(),
+       updateInstaller = updateInstaller ?? const OtaUpdateInstaller() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -129,6 +140,12 @@ class AppDependencies {
   /// Creating and managing circles.
   late final CircleRepository circleRepository;
 
+  /// The latest CI release, for the mandatory update check.
+  final UpdateRepository updateRepository;
+
+  /// Downloads an update and opens Android's installer.
+  final UpdateInstaller updateInstaller;
+
   /// Geocoder used by the create-event form.
   late final AddressSearch addressSearch = AddressService();
 }
@@ -150,6 +167,15 @@ Widget buildProviderScope({
       Provider<ChatRepository>.value(value: deps.chatRepository),
       Provider<CircleRepository>.value(value: deps.circleRepository),
       ChangeNotifierProvider(create: (_) => AuthController()),
+      // Only release builds made by CI check (`BuildInfo.updatableBuildNumber`
+      // is null everywhere else); `UpdateGate` runs the checks.
+      ChangeNotifierProvider(
+        create: (_) => UpdateController(
+          deps.updateRepository,
+          deps.updateInstaller,
+          installedBuild: BuildInfo.updatableBuildNumber,
+        ),
+      ),
 
       // The profile cache is not per-table: it follows the session, so it is a
       // proxy over AuthController — `syncSession` loads the row on a sign-in

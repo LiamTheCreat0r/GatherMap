@@ -42,6 +42,36 @@ flutter pub get
 flutter run --dart-define-from-file=.env
 ```
 
+## Releases and mandatory updates (Android)
+
+Every push to `main` that passes analyze and the tests runs the `apk` job of
+`.github/workflows/dart.yml`. It builds one release APK per ABI
+(`--split-per-abi`, about 30 MB each) and publishes them as the GitHub release
+`build-<run number>`:
+`gathermap-<version>-build-<N>-{arm64-v8a,armeabi-v7a,x86_64}.apk`. The
+release keystore comes from the `ANDROID_KEYSTORE_*` secrets: every build must
+be signed with the same key, or Android refuses to install it over the
+previous one.
+
+An installed CI build checks
+`https://api.github.com/repos/LiamTheCreat0r/GatherMap/releases/latest` when it
+starts, when it comes back to the foreground (at most once an hour) and from
+Paramètres → « Rechercher une mise à jour ». If the release is newer, the
+« Mise à jour requise » screen replaces the whole app until the user installs
+it: there is no « Plus tard ». The app downloads the APK for its ABI, checks
+the SHA-256 that GitHub reports, and opens Android's installer. The first time,
+Android asks to allow « Installer des applis inconnues » for Gathermap. If the
+check fails (offline, GitHub rate limit, no APK for the device), the app is not
+blocked.
+
+Only CI builds check. CI passes `--dart-define=BUILD_NUMBER=<N>` and the app
+compares that number with the tag. It does not compare the Android
+`versionCode`, which `--split-per-abi` turns into `abi × 1000 + N`. Debug and
+profile builds, iOS, web and local `flutter build --release` builds have no
+`BUILD_NUMBER`, so they never check. To try the update flow locally, build a
+release with an older `BUILD_NUMBER` than the latest release and the same
+keystore (`android/key.properties`).
+
 ## Authentication
 
 Sign-in is Supabase Auth: Google and Apple first, then email + password.

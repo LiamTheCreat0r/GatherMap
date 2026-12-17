@@ -5,6 +5,7 @@ import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../updates/presentation/update_controller.dart';
 import 'widgets/about_footer.dart';
 
 /// The account's secondary options, opened from the gear on the account page.
@@ -54,6 +55,23 @@ class _SettingsPageState extends State<SettingsPage> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  /// « Rechercher une mise à jour »: a newer build takes over the whole app
+  /// through `UpdateGate`, so only the other outcomes need saying here.
+  Future<void> _checkForUpdate(UpdateController updates) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await updates.check(force: true);
+    final message = switch (result) {
+      UpdateCheckResult.upToDate => 'Gathermap est à jour.',
+      UpdateCheckResult.failed =>
+        'Impossible de vérifier les mises à jour. Réessayez plus tard.',
+      UpdateCheckResult.updateRequired || UpdateCheckResult.disabled => null,
+    };
+    if (message == null || !mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   /// Asks for confirmation, then deletes the account for good. On success the
   /// gate under the shell shows the login page, so the way back is cleared.
   Future<void> _deleteAccount() async {
@@ -89,6 +107,9 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Absent from scopes that do not provide it (some tests); hidden for
+    // builds that never check (debug, iOS, web, local release builds).
+    final updates = context.watch<UpdateController?>();
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
@@ -121,6 +142,18 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: 'Aide',
                   onTap: _comingSoon,
                 ),
+                if (updates != null && updates.isEnabled)
+                  _SettingsItem(
+                    key: const ValueKey('settings-check-update'),
+                    icon: Icons.system_update_outlined,
+                    title: updates.isLoading
+                        ? 'Recherche en cours…'
+                        : 'Rechercher une mise à jour',
+                    showChevron: false,
+                    onTap: updates.isLoading
+                        ? null
+                        : () => _checkForUpdate(updates),
+                  ),
                 const SizedBox(height: 12),
                 _SettingsItem(
                   icon: Icons.logout,
