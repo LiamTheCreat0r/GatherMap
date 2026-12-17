@@ -4,20 +4,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:gathermap/core/theme/app_themes.dart';
 import 'package:gathermap/features/auth/presentation/auth_controller.dart';
+import 'package:gathermap/features/notifications/domain/push_messaging.dart';
+import 'package:gathermap/features/notifications/presentation/push_controller.dart';
 import 'package:gathermap/features/profile/presentation/settings_page.dart';
 import 'package:gathermap/features/updates/presentation/update_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../support/auth_harness.dart';
+import '../../../support/fake_push.dart';
 import '../../../support/fake_update.dart';
 
-/// [SettingsPage] pushed over a stand-in for the app; [updates] is provided
-/// when given.
+/// [SettingsPage] pushed over a stand-in for the app; [updates] and [push]
+/// are provided when given.
 Future<void> _pumpSettings(
   WidgetTester tester,
   AuthController auth, {
   UpdateController? updates,
+  PushController? push,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
@@ -25,6 +29,8 @@ Future<void> _pumpSettings(
         ChangeNotifierProvider<AuthController>.value(value: auth),
         if (updates != null)
           ChangeNotifierProvider<UpdateController>.value(value: updates),
+        if (push != null)
+          ChangeNotifierProvider<PushController>.value(value: push),
       ],
       child: MaterialApp(
         theme: AppThemes.lightTheme,
@@ -151,10 +157,104 @@ void main() {
     final auth = await authController((_) async => jsonResponse({}));
     await _pumpSettings(tester, auth);
 
-    await tester.tap(find.text('Notifications'));
+    await tester.tap(find.text('Confidentialité'));
     await tester.pump();
 
     expect(find.text('Bientôt disponible'), findsOneWidget);
+  });
+
+  group('« Notifications »', () {
+    const row = ValueKey('settings-notifications');
+
+    /// Signed in as `me`, with the device answering [current] and the prompt
+    /// [answer].
+    Future<(PushController, FakePushMessaging)> push(
+      WidgetTester tester, {
+      PushPermission current = PushPermission.notDetermined,
+      PushPermission answer = PushPermission.granted,
+    }) async {
+      final messaging = FakePushMessaging(current: current, answer: answer);
+      final controller = PushController(
+        messaging,
+        FakeDeviceTokenRepository(),
+        FakePushPromptStore(),
+      )..syncSession('me');
+      addTearDown(controller.dispose);
+      await tester.runAsync(pumpEventQueue);
+      return (controller, messaging);
+    }
+
+    Future<void> tapRow(WidgetTester tester) async {
+      await tester.tap(find.byKey(row));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('says when this device has none', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      await _pumpSettings(tester, auth);
+
+      expect(find.text('Activées'), findsNothing);
+      expect(find.text('Désactivées'), findsNothing);
+      await tapRow(tester);
+
+      expect(
+        find.text(
+          'Les notifications ne sont pas disponibles sur cet appareil.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('turns them on from the prompt', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      final (controller, messaging) = await push(tester);
+      await _pumpSettings(tester, auth, push: controller);
+
+      expect(find.text('Désactivées'), findsOneWidget);
+      await tapRow(tester);
+
+      expect(messaging.requests, 1);
+      expect(find.text('Notifications activées.'), findsOneWidget);
+      expect(find.text('Activées'), findsOneWidget);
+    });
+
+    testWidgets('a refusal points to the Android settings', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      final (controller, _) = await push(tester, answer: PushPermission.denied);
+      await _pumpSettings(tester, auth, push: controller);
+
+      await tapRow(tester);
+
+      expect(
+        find.text(
+          'Autorisez les notifications de Gathermap dans les réglages Android.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Désactivées'), findsOneWidget);
+    });
+
+    testWidgets('already on: says how to turn them off', (tester) async {
+      final auth = await authController((_) async => jsonResponse({}));
+      final (controller, messaging) = await push(
+        tester,
+        current: PushPermission.granted,
+      );
+      await _pumpSettings(tester, auth, push: controller);
+
+      expect(find.text('Activées'), findsOneWidget);
+      await tapRow(tester);
+
+      expect(messaging.requests, 0);
+      expect(
+        find.text(
+          'Les notifications sont activées. Vous pouvez les couper dans les '
+          'réglages Android.',
+        ),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('signing out leaves the settings for the app underneath', (

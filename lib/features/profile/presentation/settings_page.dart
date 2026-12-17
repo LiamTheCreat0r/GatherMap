@@ -5,6 +5,8 @@ import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../notifications/domain/push_messaging.dart';
+import '../../notifications/presentation/push_controller.dart';
 import '../../updates/presentation/update_controller.dart';
 import 'widgets/about_footer.dart';
 
@@ -32,6 +34,35 @@ class _SettingsPageState extends State<SettingsPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('Bientôt disponible')));
+  }
+
+  /// « Notifications »: asks for the permission when it is not granted. Once
+  /// refused for good, only the system settings can turn them back on.
+  Future<void> _notifications(PushController? push) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String message) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+
+    if (push == null || !push.isAvailable) {
+      say('Les notifications ne sont pas disponibles sur cet appareil.');
+      return;
+    }
+    if (push.isEnabled) {
+      say(
+        'Les notifications sont activées. Vous pouvez les couper dans les '
+        'réglages Android.',
+      );
+      return;
+    }
+    final permission = await push.enable();
+    if (!mounted) return;
+    say(
+      permission == PushPermission.granted
+          ? 'Notifications activées.'
+          : 'Autorisez les notifications de Gathermap dans les réglages '
+                'Android.',
+    );
   }
 
   Future<void> _signOut() async {
@@ -110,6 +141,7 @@ class _SettingsPageState extends State<SettingsPage> {
     // Absent from scopes that do not provide it (some tests); hidden for
     // builds that never check (debug, iOS, web, local release builds).
     final updates = context.watch<UpdateController?>();
+    final push = context.watch<PushController?>();
 
     return Scaffold(
       backgroundColor: colors.mainBackgroundColor,
@@ -128,9 +160,13 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               children: [
                 _SettingsItem(
+                  key: const ValueKey('settings-notifications'),
                   icon: Icons.notifications_none,
                   title: 'Notifications',
-                  onTap: _comingSoon,
+                  value: push != null && push.isAvailable
+                      ? (push.isEnabled ? 'Activées' : 'Désactivées')
+                      : null,
+                  onTap: () => _notifications(push),
                 ),
                 _SettingsItem(
                   icon: Icons.lock_outline,
@@ -194,11 +230,15 @@ class _SettingsItem extends StatelessWidget {
     required this.onTap,
     this.color,
     this.showChevron = true,
+    this.value,
   });
 
   final IconData icon;
   final String title;
   final VoidCallback? onTap;
+
+  /// Current state, shown on the right (« Activées »).
+  final String? value;
 
   /// Defaults to the primary text colour.
   final Color? color;
@@ -227,6 +267,16 @@ class _SettingsItem extends StatelessWidget {
                 ),
               ),
             ),
+            if (value case final value?)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  value,
+                  style: context.textStyles.subTitleStyle.copyWith(
+                    color: colors.secondaryTextColor,
+                  ),
+                ),
+              ),
             if (showChevron)
               Icon(Icons.chevron_right, color: colors.secondaryTextColor),
           ],
