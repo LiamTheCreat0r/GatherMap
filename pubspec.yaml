@@ -83,6 +83,12 @@ dependencies:
     gal: ^3.0.2
     web: ^1.1.2
 
+    # push notifications (lib/features/notifications). Firebase only delivers
+    # them (FCM): the tokens, triggers and sending live in Supabase. Configured
+    # from FIREBASE_* defines; without them push is off.
+    firebase_core: ^5.3.0
+    firebase_messaging: ^17.2.0
+
 dev_dependencies:
     flutter_test:
         sdk: flutter
