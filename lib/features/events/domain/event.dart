@@ -7,6 +7,7 @@ class Event {
   const Event({
     required this.id,
     required this.ownerId,
+    this.attendeeNames = const [],
     required this.scheduledAt,
     required this.location,
     required this.createdAt,
@@ -23,6 +24,7 @@ class Event {
 
   /// The user who created the event.
   final String ownerId;
+  final List<String> attendeeNames;
 
   /// When the event starts.
   final DateTime scheduledAt;

@@ -22,6 +22,7 @@ Event _event(
 }) => Event(
   id: id,
   ownerId: 'owner-1',
+  attendeeNames: const ['Ana Ruiz', 'Max Roy'],
   scheduledAt: scheduledAt,
   location: location,
   createdAt: null,
@@ -208,7 +209,10 @@ void main() {
     expect(find.text('18h30 · Café de la Gare'), findsOneWidget);
     expect(find.text('MARS'), findsOneWidget);
     expect(find.text('14'), findsOneWidget);
-    expect(find.byType(AvatarRow), findsOneWidget);
+    expect(tester.widget<AvatarRow>(find.byType(AvatarRow)).names, [
+      'Ana Ruiz',
+      'Max Roy',
+    ]);
   });
 
   testWidgets('tapping a row reports that event, upcoming or past', (
