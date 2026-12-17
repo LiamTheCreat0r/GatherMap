@@ -17,6 +17,9 @@ abstract final class ChatRules {
   static bool isEventChatListed(DateTime scheduledAt, DateTime now) =>
       scheduledAt.isAfter(eventCutoff(now));
 
+  /// Largest photo accepted (the `chat-images` bucket's file size limit).
+  static const int maxImageBytes = 5 * 1024 * 1024;
+
   /// The text to send for what was typed, or `null` when there is nothing
   /// to send.
   static String? sendable(String typed) {
@@ -24,6 +27,17 @@ abstract final class ChatRules {
     if (text.isEmpty || text.length > maxMessageLength) return null;
     return text;
   }
+
+  /// Whether a message can go out: some text, a photo, or both — never a
+  /// text over [maxMessageLength].
+  static bool canSend(String typed, {bool withImage = false}) {
+    final text = typed.trim();
+    if (text.length > maxMessageLength) return false;
+    return text.isNotEmpty || withImage;
+  }
+
+  /// Whether a photo of [bytes] bytes fits under [maxImageBytes].
+  static bool imageFits(int bytes) => bytes <= maxImageBytes;
 }
 
 /// The three sections of the Messages list, in display order.

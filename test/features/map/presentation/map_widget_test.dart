@@ -19,6 +19,28 @@ import 'package:gathermap/features/events/presentation/event_type_filter.dart';
 import 'package:gathermap/features/map/presentation/widgets/map_widget.dart'
     as map_widget;
 
+/// A rendered group feature, as `queryRenderedFeatures` reports it.
+String _groupFeature({required int id, required int count}) => jsonEncode({
+  'type': 'Feature',
+  'id': id,
+  'properties': {'cluster': true, 'cluster_id': id, 'point_count': count},
+  'geometry': {
+    'type': 'Point',
+    'coordinates': [1.45, 43.61],
+  },
+});
+
+/// A single pin feature, as the map hands it back.
+String _pinFeature(String eventId) => jsonEncode({
+  'type': 'Feature',
+  'id': eventId,
+  'properties': {'eventId': eventId, 'icon': 'event-pin-$eventId-0'},
+  'geometry': {
+    'type': 'Point',
+    'coordinates': [1.44, 43.6],
+  },
+});
+
 /// MapLibre platform whose native side is a mocked method channel.
 ///
 /// The view is "created" once, after the first frame, so the plugin's real
@@ -131,7 +153,7 @@ void main() {
   late _RecordingMapPlatform platform;
   late List<MethodCall> calls;
 
-  /// What the native side answers, by method; unlisted methods answer null.
+  /// Native answers by method name; anything else answers `null`.
   late Map<String, Object? Function(MethodCall call)> replies;
 
   setUp(() {
@@ -170,9 +192,31 @@ void main() {
         (call.arguments as Map)['name'] as String,
   ];
 
+  /// Names of the uploaded pin images, in order.
+  List<String> uploadedPins() =>
+      uploadedImages().where((name) => name.startsWith('event-pin-')).toList();
+
+  /// Names of the uploaded group bubbles, in order.
+  List<String> uploadedBubbles() => uploadedImages()
+      .where((name) => name.startsWith('event-cluster-'))
+      .toList();
+
+  /// The arguments of the last [method] call made for [id] (a source or a
+  /// layer).
+  Map<Object?, Object?> lastCall(String method, {String? sourceId}) =>
+      calls
+              .lastWhere(
+                (call) =>
+                    call.method == method &&
+                    (sourceId == null ||
+                        (call.arguments as Map)['sourceId'] == sourceId),
+              )
+              .arguments
+          as Map<Object?, Object?>;
+
   /// Event id → icon name, from the last GeoJSON pushed to [sourceId]: the
-  /// clustered pins by default, or `event-pin-selected`.
-  Map<String, String> pinnedIcons([String sourceId = 'event-pins']) {
+  /// grouped pins by default, or the selected pin's own source.
+  Map<String, String> pinnedIcons({String sourceId = 'event-pins'}) {
     final call = calls.lastWhere(
       (call) =>
           call.method == 'source#setGeoJson' &&
@@ -185,68 +229,6 @@ void main() {
         (feature['properties'] as Map)['eventId'] as String:
             (feature['properties'] as Map)['icon'] as String,
     };
-  }
-
-  /// Arguments of the only [method] call made for [layerId].
-  Map<Object?, Object?> layerCall(String method, String layerId) =>
-      calls
-              .singleWhere(
-                (call) =>
-                    call.method == method &&
-                    (call.arguments as Map)['layerId'] == layerId,
-              )
-              .arguments
-          as Map<Object?, Object?>;
-
-  /// Calls made with [method], in order.
-  List<MethodCall> callsTo(String method) => [
-    for (final call in calls)
-      if (call.method == method) call,
-  ];
-
-  /// What `queryRenderedFeatures` answers: [features], as the native sides
-  /// send them (one JSON string each).
-  void renderFeatures(List<Object> features) {
-    replies['map#queryRenderedFeatures'] = (_) => {
-      'features': [for (final feature in features) jsonEncode(feature)],
-    };
-  }
-
-  /// A group as MapLibre renders it.
-  Map<String, Object> clusterFeature({
-    required int id,
-    required int count,
-    required List<double> lngLat,
-  }) => {
-    'type': 'Feature',
-    'id': id,
-    'properties': {
-      'cluster': true,
-      'cluster_id': id,
-      'point_count': count,
-      'point_count_abbreviated': '$count',
-    },
-    'geometry': {'type': 'Point', 'coordinates': lngLat},
-  };
-
-  /// An event pin as the map's source holds it.
-  Map<String, Object> pinFeature(String eventId) => {
-    'type': 'Feature',
-    'properties': {'eventId': eventId, 'icon': 'event-pin-$eventId-0'},
-    'geometry': {
-      'type': 'Point',
-      'coordinates': [1.44, 43.6],
-    },
-  };
-
-  /// A tap the native side reports on [layerId], for the feature [id].
-  void tapFeature(String layerId, String id) {
-    platform.onFeatureTappedPlatform({
-      'id': id,
-      'point': const Point<double>(120, 240),
-      'latLng': const LatLng(43.61, 1.45),
-      'layerId': layerId,
-    });
   }
 
   Future<EventController> pumpLoadedMap(
@@ -275,7 +257,7 @@ void main() {
   testWidgets('loading the style uploads one image per pin', (tester) async {
     await pumpLoadedMap(tester, [_event('a'), _event('b')]);
 
-    expect(uploadedImages(), hasLength(2));
+    expect(uploadedPins(), hasLength(2));
     expect(pinnedIcons().keys, unorderedEquals(['a', 'b']));
   });
 
@@ -293,6 +275,7 @@ void main() {
     await tester.pumpWidget(_host(controller));
     await settle(tester);
 
+    // Moving a pin in and out of the selected source re-uploads nothing.
     expect(uploadedImages(), before);
   });
 
@@ -316,200 +299,195 @@ void main() {
 
   testWidgets('a changed pin is uploaded under a new name', (tester) async {
     final controller = await pumpLoadedMap(tester, [_event('a'), _event('b')]);
-    final before = uploadedImages();
+    final before = uploadedPins();
     final iconsBefore = pinnedIcons();
 
     controller.events = [_event('a', name: 'Renamed'), _event('b')];
     await settle(tester);
 
-    final added = uploadedImages().skip(before.length).toList();
+    final added = uploadedPins().skip(before.length).toList();
     expect(added, hasLength(1));
     expect(before, isNot(contains(added.single)));
     expect(pinnedIcons(), {'a': added.single, 'b': iconsBefore['b']});
   });
 
-  group('grouping', () {
-    testWidgets('pins go to a clustered source sized to the pins', (
-      tester,
-    ) async {
-      await pumpLoadedMap(tester, [_event('a'), _event('b')]);
+  /// Arguments of the last `symbolLayer#add` for [layerId].
+  Map<Object?, Object?> layerAdded(String layerId) =>
+      calls
+              .lastWhere(
+                (call) =>
+                    call.method == 'symbolLayer#add' &&
+                    (call.arguments as Map)['layerId'] == layerId,
+              )
+              .arguments
+          as Map<Object?, Object?>;
 
-      final source = callsTo('style#addSource').singleWhere(
-        (call) => (call.arguments as Map)['sourceId'] == 'event-pins',
-      );
-      final properties = (source.arguments as Map)['properties'] as Map;
-      expect(properties['cluster'], isTrue);
-      expect(properties['clusterRadius'], map_widget.clusterRadius);
-      expect(map_widget.clusterRadius, greaterThan(50));
-      // Clustering runs up to the source's last level, so groups left there
-      // never split.
-      expect(properties['clusterMaxZoom'], map_widget.clusterMaxZoom);
-      expect(properties['maxzoom'], map_widget.clusterMaxZoom);
+  /// Simulates a native tap on a feature of [layerId].
+  void tapFeature(String layerId) => platform.onFeatureTappedPlatform({
+    'id': 'feature',
+    'point': const Point<double>(120, 200),
+    'latLng': const LatLng(43.6, 1.44),
+    'layerId': layerId,
+  });
 
-      final bubbles = layerCall('circleLayer#add', 'event-clusters-layer');
-      expect(bubbles['sourceId'], 'event-pins');
-      expect(jsonDecode(bubbles['filter'] as String), ['has', 'point_count']);
+  group('grouping nearby events', () {
+    testWidgets('events go to a clustered source, its groups drawn as '
+        'bubbles under the pins', (tester) async {
+      await pumpLoadedMap(tester, [_event('a'), _event('b'), _event('c')]);
 
-      final count = layerCall('symbolLayer#add', 'event-cluster-count-layer');
-      expect(jsonDecode(count['filter'] as String), ['has', 'point_count']);
-      expect((count['properties'] as Map)['text-field'], [
-        'get',
-        'point_count_abbreviated',
-      ]);
-      expect(count['enableInteraction'], isFalse);
+      final source =
+          lastCall('style#addSource', sourceId: 'event-pins')['properties']
+              as Map;
+      expect(source['cluster'], isTrue);
+      expect(source['clusterRadius'], map_widget.eventClusterRadius);
+      expect(source['clusterMaxZoom'], map_widget.eventClusterMaxZoom);
 
-      final pins = layerCall('symbolLayer#add', 'event-pins-layer');
-      expect(jsonDecode(pins['filter'] as String), [
+      final groups = layerAdded('event-clusters-layer');
+      expect(groups['sourceId'], 'event-pins');
+      expect(jsonDecode(groups['filter'] as String), ['has', 'point_count']);
+      expect(groups['belowLayerId'], 'event-pins-layer');
+      expect((groups['properties'] as Map)['icon-anchor'], 'center');
+      expect(jsonDecode(layerAdded('event-pins-layer')['filter'] as String), [
         '!',
         ['has', 'point_count'],
       ]);
-      expect(pinnedIcons().keys, unorderedEquals(['a', 'b']));
+
+      // A group holds at most the 3 grouped events.
+      expect(uploadedBubbles(), ['event-cluster-0-2', 'event-cluster-0-3']);
     });
 
-    testWidgets('the open event is pinned apart from the groups', (
+    testWidgets('more events upload only the bubbles still missing', (
       tester,
     ) async {
-      final events = [_event('a'), _event('b')];
+      final controller = await pumpLoadedMap(tester, [
+        _event('a'),
+        _event('b'),
+      ]);
+      expect(uploadedBubbles(), ['event-cluster-0-2']);
+
+      controller.events = [_event('a'), _event('b'), _event('c')];
+      await settle(tester);
+      expect(uploadedBubbles(), ['event-cluster-0-2', 'event-cluster-0-3']);
+
+      controller.events = [_event('a')];
+      await settle(tester);
+      expect(uploadedBubbles(), hasLength(2));
+    });
+
+    testWidgets('the selected event is pinned alone, outside the groups', (
+      tester,
+    ) async {
+      final events = [_event('a'), _event('b'), _event('c')];
       final controller = await pumpLoadedMap(
         tester,
         events,
         selected: events.first,
       );
 
-      // A plain GeoJSON source: nothing in it is ever grouped.
-      expect([
-        for (final call in callsTo('source#addGeoJson'))
-          (call.arguments as Map)['sourceId'],
-      ], contains('event-pin-selected'));
+      expect(pinnedIcons().keys, unorderedEquals(['b', 'c']));
+      expect(pinnedIcons(sourceId: 'event-pin-selected').keys, ['a']);
       expect(
-        layerCall('symbolLayer#add', 'event-pin-selected-layer')['sourceId'],
+        layerAdded('event-pin-selected-layer')['sourceId'],
         'event-pin-selected',
       );
-      expect(pinnedIcons().keys, ['b']);
-      expect(pinnedIcons('event-pin-selected').keys, ['a']);
 
-      // Closing its sheet puts it back with the others.
+      // Closing the sheet puts it back among the others.
       await tester.pumpWidget(_host(controller));
       await settle(tester);
-      expect(pinnedIcons().keys, unorderedEquals(['a', 'b']));
-      expect(pinnedIcons('event-pin-selected'), isEmpty);
+      expect(pinnedIcons().keys, unorderedEquals(['a', 'b', 'c']));
+      expect(pinnedIcons(sourceId: 'event-pin-selected'), isEmpty);
     });
 
-    testWidgets('tapping a pin opens its event', (tester) async {
-      final opened = <Event?>[];
-      await pumpLoadedMap(tester, [
-        _event('a'),
-        _event('b'),
-      ], onSelected: opened.add);
-
-      renderFeatures([pinFeature('b')]);
-      tapFeature('event-pins-layer', '42');
-      await settle(tester);
-
-      expect(opened.map((event) => event?.id), ['b']);
-      expect(callsTo('source#getClusterExpansionZoom'), isEmpty);
-    });
-
-    testWidgets('tapping a group zooms in until it splits, centred on it', (
+    testWidgets('tapping a group closes the sheet and zooms until it splits', (
       tester,
     ) async {
-      final opened = <Event?>[];
-      await pumpLoadedMap(tester, [
-        _event('a'),
-        _event('b'),
-      ], onSelected: opened.add);
-      final animationsBefore = callsTo('camera#animate').length;
-
-      renderFeatures([
-        clusterFeature(id: 7, count: 2, lngLat: [1.5, 43.7]),
-      ]);
-      replies['source#getClusterExpansionZoom'] = (_) => 14;
-      tapFeature('event-clusters-layer', '7');
-      await settle(tester);
-
-      final asked = callsTo('source#getClusterExpansionZoom').single;
-      expect(asked.arguments, {'sourceId': 'event-pins', 'clusterId': 7});
-      final animation = callsTo('camera#animate').skip(animationsBefore);
-      expect((animation.single.arguments as Map)['cameraUpdate'], [
-        'newLatLngZoom',
-        [43.7, 1.5],
-        14.5,
-      ]);
-      expect(find.byType(BottomSheet), findsNothing);
-      expect(opened, isEmpty);
-    });
-
-    testWidgets('a group at one place lists its events; picking one opens it', (
-      tester,
-    ) async {
-      final opened = <Event?>[];
-      await pumpLoadedMap(tester, [
-        _event('a', name: 'Quiz au bar', day: 3),
-        _event('b', name: 'Concert au bar', day: 2),
-        _event('c', name: 'Ailleurs'),
-      ], onSelected: opened.add);
-      final animationsBefore = callsTo('camera#animate').length;
-
-      renderFeatures([
-        clusterFeature(id: 3, count: 2, lngLat: [1.44, 43.6]),
-      ]);
-      // Past the last grouped level: zooming would never split it.
-      replies['source#getClusterExpansionZoom'] = (_) =>
-          map_widget.clusterMaxZoom.toInt() + 1;
-      replies['source#getClusterLeaves'] = (_) => {
-        'features': [jsonEncode(pinFeature('a')), jsonEncode(pinFeature('b'))],
+      final events = [_event('a'), _event('b'), _event('c')];
+      final selections = <Event?>[];
+      replies['map#queryRenderedFeatures'] = (_) => {
+        'features': [_groupFeature(id: 7, count: 2)],
       };
-      tapFeature('event-clusters-layer', '3');
-      await settle(tester);
-
-      final leaves = callsTo('source#getClusterLeaves').single;
-      expect(leaves.arguments, {
-        'sourceId': 'event-pins',
-        'clusterId': 3,
-        'limit': 2,
-        'offset': 0,
-      });
-      expect(callsTo('camera#animate').length, animationsBefore);
-      expect(find.text('2 événements ici'), findsOneWidget);
-      expect(find.text('Ailleurs'), findsNothing);
-      // Soonest first.
-      expect(
-        tester.getTopLeft(find.text('Concert au bar')).dy,
-        lessThan(tester.getTopLeft(find.text('Quiz au bar')).dy),
+      replies['source#getClusterExpansionZoom'] = (_) => 14;
+      await pumpLoadedMap(
+        tester,
+        events,
+        selected: events.first,
+        onSelected: selections.add,
       );
 
-      await tester.tap(find.text('Quiz au bar'));
+      tapFeature('event-clusters-layer');
       await settle(tester);
 
-      expect(opened.map((event) => event?.id), ['a']);
+      expect(lastCall('source#getClusterExpansionZoom'), {
+        'sourceId': 'event-pins',
+        'clusterId': 7,
+      });
+      final update = lastCall('camera#animate')['cameraUpdate'] as List;
+      expect(update[0], 'newLatLngZoom');
+      expect(update[1] as List, [closeTo(43.61, 1e-9), closeTo(1.45, 1e-9)]);
+      expect(update[2], 14.5);
+      expect(selections, [null]);
+      expect(
+        calls.map((call) => call.method),
+        isNot(contains('source#getClusterLeaves')),
+      );
+    });
+
+    testWidgets('a group that never splits lists its events, soonest first, '
+        'and opens the one picked', (tester) async {
+      final events = [
+        _event('a', name: 'Apéro', day: 3),
+        _event('b', name: 'Brunch', day: 2),
+        _event('c', name: 'Ailleurs'),
+      ];
+      final selections = <Event?>[];
+      replies['map#queryRenderedFeatures'] = (_) => {
+        'features': [_groupFeature(id: 9, count: 2)],
+      };
+      replies['source#getClusterExpansionZoom'] = (_) => 18;
+      replies['source#getClusterLeaves'] = (_) => {
+        'features': [_pinFeature('a'), _pinFeature('b')],
+      };
+      await pumpLoadedMap(tester, events, onSelected: selections.add);
+
+      tapFeature('event-clusters-layer');
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final leaves = lastCall('source#getClusterLeaves');
+      expect(leaves['clusterId'], 9);
+      expect(leaves['limit'], 2);
+      expect(find.text('2 événements ici'), findsOneWidget);
+      expect(find.text('Ailleurs'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Brunch')).dy,
+        lessThan(tester.getTopLeft(find.text('Apéro')).dy),
+      );
+      // No sheet was open, so nothing to close; the camera stays put.
+      expect(selections, isEmpty);
+
+      await tester.tap(find.text('Apéro'));
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(selections.single?.id, 'a');
       expect(find.text('2 événements ici'), findsNothing);
     });
 
-    testWidgets('a group gone by the time it is tapped does nothing', (
-      tester,
-    ) async {
-      final opened = <Event?>[];
-      await pumpLoadedMap(tester, [
-        _event('a'),
-        _event('b'),
-      ], onSelected: opened.add);
-      final animationsBefore = callsTo('camera#animate').length;
+    testWidgets('tapping a pin still opens its event', (tester) async {
+      final events = [_event('a'), _event('b')];
+      final selections = <Event?>[];
+      replies['map#queryRenderedFeatures'] = (_) => {
+        'features': [_pinFeature('b')],
+      };
+      await pumpLoadedMap(tester, events, onSelected: selections.add);
 
-      renderFeatures([]);
-      // What both platforms answer for an unknown cluster.
-      replies['source#getClusterExpansionZoom'] = (_) => 0;
-      tapFeature('event-clusters-layer', '9');
+      tapFeature('event-pins-layer');
       await settle(tester);
 
+      expect(selections.single?.id, 'b');
       expect(
-        (callsTo('source#getClusterExpansionZoom').single.arguments
-            as Map)['clusterId'],
-        9,
+        calls.map((call) => call.method),
+        isNot(contains('source#getClusterExpansionZoom')),
       );
-      expect(callsTo('camera#animate').length, animationsBefore);
-      expect(callsTo('source#getClusterLeaves'), isEmpty);
-      expect(find.byType(BottomSheet), findsNothing);
-      expect(opened, isEmpty);
     });
   });
 }

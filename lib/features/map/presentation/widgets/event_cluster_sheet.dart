@@ -5,9 +5,9 @@ import '../../../../core/theme/custom_text_styles.dart';
 import '../../../events/domain/event.dart';
 import '../../../events/presentation/event_formatters.dart';
 
-/// Lists [events], a group of pins that zooming cannot split (they share a
-/// place), and resolves with the one picked, or `null` when the sheet is
-/// dismissed.
+/// Lists the events of a map group that never splits — events at the same
+/// place, or a few metres apart — and resolves with the one picked, or
+/// `null` when the sheet is dismissed.
 Future<Event?> showEventClusterSheet(BuildContext context, List<Event> events) {
   return showModalBottomSheet<Event>(
     context: context,
@@ -17,11 +17,14 @@ Future<Event?> showEventClusterSheet(BuildContext context, List<Event> events) {
   );
 }
 
-/// Rounded bottom sheet titled « N événements ici », one row per event
-/// (emoji, name, date). Tapping a row pops the sheet with that event.
+/// Rounded sheet titled « N événements ici », one row per event (emoji, name,
+/// day and time), soonest first. Tapping a row pops it.
 class EventClusterSheet extends StatelessWidget {
-  const EventClusterSheet({super.key, required this.events});
+  EventClusterSheet({super.key, required List<Event> events})
+    : events = [...events]
+        ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
 
+  /// The group's events, sorted by start.
   final List<Event> events;
 
   @override
@@ -37,53 +40,49 @@ class EventClusterSheet extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         border: Border(top: BorderSide(color: colors.borderColor, width: 1)),
       ),
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.borderColor,
-                  borderRadius: BorderRadius.circular(2),
+      padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
+      // The rows' ink splashes paint on the nearest Material, which must sit
+      // above the coloured container to show.
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.borderColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                '${events.length} événements ici',
-                style: textStyles.subTitleStyle.copyWith(
-                  color: colors.primaryTextColor,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text(
+                  '${events.length} événements ici',
+                  style: textStyles.subTitleStyle.copyWith(
+                    color: colors.primaryTextColor,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Flexible(
-              // The rows' ink needs a Material above them; the decorated
-              // container would hide it.
-              child: Material(
-                type: MaterialType.transparency,
-                child: ListView(
+              Flexible(
+                child: ListView.builder(
                   shrinkWrap: true,
-                  children: [
-                    for (final event in events)
-                      _EventRow(
-                        event: event,
-                        colors: colors,
-                        textStyles: textStyles,
-                      ),
-                  ],
+                  itemCount: events.length,
+                  itemBuilder: (context, index) => _EventRow(
+                    event: events[index],
+                    colors: colors,
+                    textStyles: textStyles,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -105,7 +104,7 @@ class _EventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       onTap: () => Navigator.of(context).pop(event),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
       leading: Container(
         width: 40,
         height: 40,
@@ -128,9 +127,7 @@ class _EventRow extends StatelessWidget {
       ),
       subtitle: Text(
         formatEventShortDate(event.scheduledAt),
-        style: textStyles.legendStyle.copyWith(
-          color: colors.secondaryTextColor,
-        ),
+        style: textStyles.labelStyle.copyWith(color: colors.secondaryTextColor),
       ),
       trailing: Icon(Icons.chevron_right, color: colors.secondaryTextColor),
     );
