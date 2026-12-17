@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/logging/logs.dart';
 import '../../../../data/supabase/realtime_signals.dart';
 import '../../../../data/supabase/supabase_service.dart';
 import '../../../../models/circle_member.dart' as member;
@@ -8,6 +9,8 @@ import '../../../../models/event_circle.dart' as shared;
 import '../../../../models/event_invitation.dart' as invitation;
 import '../../../../models/supadart_header.dart';
 import '../domain/event_repository.dart';
+import 'event_guest_mapper.dart';
+import 'event_guest_remote_data_source.dart';
 
 /// Raw `event` table access over Supabase.
 ///
@@ -49,6 +52,43 @@ class EventRemoteDataSource {
     }
   }
 
+  /// Batch the list's avatars without making event access depend on profiles.
+  Future<Map<String, List<String>>> attendeeNames(
+    List<row.Event> events,
+  ) async {
+    if (events.isEmpty) return const {};
+    const mapper = EventGuestMapper();
+    final owners = {for (final event in events) event.id: event.ownerId};
+    try {
+      final rows = await client.event_invitation
+          .select()
+          .inFilter(invitation.EventInvitation.c_eventId, owners.keys.toList())
+          .eq(invitation.EventInvitation.c_accepted, true)
+          .order(invitation.EventInvitation.c_createdAt);
+      final ids = mapper.attendeeIds(
+        owners,
+        invitation.EventInvitation.converter(rows),
+      );
+      final profiles = await EventGuestRemoteDataSource(_service)
+          .fetchProfilesByIds(
+            ids.values.expand((group) => group.take(4)).toSet().toList(),
+          );
+      final names = {
+        for (final profile in profiles)
+          profile.id: mapper.toPerson(profile)?.displayName,
+      };
+      return {
+        for (final entry in ids.entries)
+          entry.key: [
+            for (final id in entry.value.take(4)) names[id] ?? 'Invité',
+          ],
+      };
+    } on Exception catch (error) {
+      Logs.warning('Event avatars unavailable', error);
+      return const {};
+    }
+  }
+
   /// One row, or an empty list when the id matches nothing.
   Future<List<row.Event>> fetchRowsById(String id) async {
     return row.Event.converter(
@@ -82,11 +122,8 @@ class EventRemoteDataSource {
   ///
   /// Being invited or added to a circle leaves the `event` row untouched, so
   /// the invitation, circle-share and membership tables are followed too.
-  /// Only [userId]'s own invitations and memberships matter: another guest's
-  /// answer changes nothing in the list, and every viewer of an event may
-  /// read its invitations, so following them all would reload the list on
-  /// each RSVP. Deletions cannot be filtered (they only carry the row's id),
-  /// so every deleted invitation or membership still signals.
+  /// Other guests' answers change the avatars. Only circle membership changes
+  /// are restricted to the viewer, except deletes which cannot be filtered.
   Stream<void> watchChanges(String userId) {
     RealtimeTableChange own(
       String table,
@@ -109,13 +146,10 @@ class EventRemoteDataSource {
         for (final table in [
           row.Event.table_name,
           shared.EventCircle.table_name,
+          invitation.EventInvitation.table_name,
         ])
           (table: table, event: PostgresChangeEvent.all, filter: null),
         for (final (table, column) in [
-          (
-            invitation.EventInvitation.table_name,
-            invitation.EventInvitation.c_userId,
-          ),
           (member.CircleMember.table_name, member.CircleMember.c_userId),
         ]) ...[
           own(table, column, PostgresChangeEvent.insert),

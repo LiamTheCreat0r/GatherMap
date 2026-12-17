@@ -33,20 +33,6 @@ const List<String> _monthsFr = [
   'DÉC.',
 ];
 
-/// Names drawn by [_attendeesFor] until the list loads real guests.
-const List<String> _placeholderNames = ['Léa', 'Tom', 'Inès', 'Marc', 'Sofia'];
-
-/// Attendee names for an event's avatar row.
-///
-/// TODO: replace with the event's accepted guests once the list loads them
-/// (one batched `event_invitation` + `profiles` query for every loaded event).
-/// Until then this returns placeholder names, two to five per event, derived
-/// from the id so a row keeps the same avatars across rebuilds.
-List<String> _attendeesFor(Event event) {
-  final seed = event.id.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
-  return _placeholderNames.take(2 + seed % 4).toList();
-}
-
 /// Events tab: an orange header over a scrollable, sectioned list of the
 /// upcoming and past events the user can see.
 ///
@@ -452,7 +438,6 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final attendees = _attendeesFor(event);
     final title = event.emojiIcon.isEmpty
         ? event.name
         : '${event.emojiIcon} ${event.name}';
@@ -488,9 +473,12 @@ class _InfoCard extends StatelessWidget {
                     color: colors.secondaryTextColor,
                   ),
                 ),
-                if (attendees.isNotEmpty) ...[
+                if (event.attendeeNames.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  AvatarRow(names: attendees, ringColor: colors.cardColor),
+                  AvatarRow(
+                    names: event.attendeeNames,
+                    ringColor: colors.cardColor,
+                  ),
                 ],
               ],
             ),

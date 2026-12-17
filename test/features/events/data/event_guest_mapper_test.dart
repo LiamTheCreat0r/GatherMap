@@ -34,6 +34,23 @@ invitation.EventInvitation _invitation(String userId, bool? accepted) =>
 void main() {
   const mapper = EventGuestMapper();
 
+  test(
+    'avatars include the organizer once and only confirmed guests per event',
+    () {
+      final ids = mapper.attendeeIds(
+        {'evt-1': 'host', 'evt-2': 'other'},
+        [
+          _invitation('pending', null),
+          _invitation('guest', true),
+          _invitation('host', true),
+          _invitation('absent', false),
+        ],
+      );
+      expect(ids['evt-1'], orderedEquals(['host', 'guest']));
+      expect(ids['evt-2'], orderedEquals(['other']));
+    },
+  );
+
   test('joins invitations with profiles and keeps their answer', () {
     final book = mapper.toBook(
       invitations: [

@@ -11,19 +11,21 @@ class EventMapper {
   const EventMapper();
 
   /// Domain [Event] from one generated row.
-  Event toEntity(row.Event source) => Event(
-    id: source.id,
-    ownerId: source.ownerId,
-    scheduledAt: source.scheduledAt,
-    location: source.location,
-    createdAt: source.createdAt,
-    name: source.name,
-    emojiIcon: source.emojiIcon,
-    color: source.color,
-    latitude: source.latitude,
-    longitude: source.longitude,
-    description: source.description,
-  );
+  Event toEntity(row.Event source, {List<String> attendeeNames = const []}) =>
+      Event(
+        attendeeNames: attendeeNames,
+        id: source.id,
+        ownerId: source.ownerId,
+        scheduledAt: source.scheduledAt,
+        location: source.location,
+        createdAt: source.createdAt,
+        name: source.name,
+        emojiIcon: source.emojiIcon,
+        color: source.color,
+        latitude: source.latitude,
+        longitude: source.longitude,
+        description: source.description,
+      );
 
   /// Insert payload for [draft], ready for `client.event.insert(...)`.
   Map<String, dynamic> toInsert(NewEvent draft) => row.Event.insert(

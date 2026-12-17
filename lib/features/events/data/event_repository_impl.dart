@@ -1,3 +1,4 @@
+import '../../../../models/event.dart' as row;
 import '../domain/event.dart';
 import '../domain/event_repository.dart';
 import 'event_mapper.dart';
@@ -17,8 +18,15 @@ class SupabaseEventRepository implements EventRepository {
 
   @override
   Future<List<Event>> fetch({EventScope scope = EventScope.all}) async {
-    final rows = await _source.fetchRows(scope: scope);
-    return [for (final row in rows) _mapper.toEntity(row)];
+    return _withAttendees(await _source.fetchRows(scope: scope));
+  }
+
+  Future<List<Event>> _withAttendees(List<row.Event> rows) async {
+    final names = await _source.attendeeNames(rows);
+    return [
+      for (final row in rows)
+        _mapper.toEntity(row, attendeeNames: names[row.id] ?? const []),
+    ];
   }
 
   @override
@@ -30,13 +38,13 @@ class SupabaseEventRepository implements EventRepository {
   @override
   Future<Event> create(NewEvent draft) async {
     final rows = await _source.insertRows(_mapper.toInsert(draft));
-    return _mapper.toEntity(rows.first);
+    return (await _withAttendees(rows)).first;
   }
 
   @override
   Future<Event?> update(String id, EventPatch patch) async {
     final rows = await _source.updateRows(id, _mapper.toUpdate(patch));
-    return rows.isEmpty ? null : _mapper.toEntity(rows.first);
+    return (await _withAttendees(rows)).firstOrNull;
   }
 
   @override

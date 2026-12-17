@@ -12,6 +12,20 @@ import '../domain/event_guest.dart';
 class EventGuestMapper {
   const EventGuestMapper();
 
+  /// Organizer first, then confirmed guests in invitation order, once per id.
+  Map<String, Set<String>> attendeeIds(
+    Map<String, String> owners,
+    Iterable<invitation.EventInvitation> invitations,
+  ) {
+    final ids = {
+      for (final e in owners.entries) e.key: {e.value},
+    };
+    for (final entry in invitations) {
+      if (entry.accepted == true) ids[entry.eventId]?.add(entry.userId);
+    }
+    return ids;
+  }
+
   /// Domain person from a generated `Profile` row, or `null` when the row is
   /// missing.
   EventPerson? toPerson(row.Profile? source) {
