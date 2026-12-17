@@ -13,14 +13,52 @@ import '../../../events/domain/event.dart';
 import '../../../events/domain/event_category.dart';
 import '../../../events/presentation/event_controller.dart';
 import '../../../events/presentation/event_type_filter.dart';
+import '../geojson_features.dart';
 import '../map_focus.dart';
+import 'event_cluster_sheet.dart';
 import 'event_pin.dart';
 
-/// GeoJSON source holding every pinned event as a point feature.
+/// Clustered GeoJSON source holding every pinned event as a point feature,
+/// except the selected one (see [_selectedSourceId]).
 const String _eventsSourceId = 'event-pins';
 
-/// Symbol layer drawing those points with the rendered pin images.
+/// Symbol layer drawing the points of [_eventsSourceId] that are not grouped,
+/// with the rendered pin images.
 const String _eventsLayerId = 'event-pins-layer';
+
+/// Circle layer drawing the groups of [_eventsSourceId] as accent bubbles.
+const String _clustersLayerId = 'event-clusters-layer';
+
+/// Symbol layer writing each group's event count over its bubble.
+const String _clusterCountLayerId = 'event-cluster-count-layer';
+
+/// Unclustered GeoJSON source holding only the selected event, so its pin is
+/// never swallowed by a group while its sheet is open.
+const String _selectedSourceId = 'event-pin-selected';
+
+/// Symbol layer drawing the selected event's pin, above everything else.
+const String _selectedLayerId = 'event-pin-selected-layer';
+
+/// Grouping distance, in logical pixels, between two pins' coordinates.
+///
+/// A pin is about 80 px tall with a one-line name (pill, emoji bubble,
+/// pointer and anchor dot, see `event_pin.dart`) and its pill is 50 to 148 px
+/// wide, so two pins closer than this cover each other's emoji or name. The
+/// plugin's default (50 px) would still let them overlap.
+const double clusterRadius = 80;
+
+/// Last zoom at which events are grouped. It is the source's own `maxzoom`:
+/// above it MapLibre overzooms that level's tiles, so the groups left there
+/// (events at the same place, or a few metres apart) never split, at any
+/// zoom. Tapping one lists its events instead.
+const double clusterMaxZoom = 18;
+
+/// Fonts of the count over a group's bubble. The MapTiler style draws its own
+/// labels with these, so its glyph server is known to have them.
+const List<String> _clusterCountFonts = [
+  'Inter Semi Bold',
+  'Noto Sans Semi Bold',
+];
 
 /// GeoJSON source holding the device's last known position, once located.
 const String _userLocationSourceId = 'user-location';
@@ -42,6 +80,12 @@ const String _userLocationLayerId = 'user-location-layer';
 /// layer places `iconAnchor: 'bottom'` on the coordinate. MapLibre then keeps
 /// the pins glued to their coordinates through every pan and zoom with no
 /// Flutter-side projection.
+///
+/// Nearby pins are grouped by MapLibre itself (a clustered source, see
+/// [clusterRadius]): a group is an accent bubble with its event count, and
+/// tapping it zooms until it splits, or lists its events when it never does
+/// (same place, see [clusterMaxZoom]). The selected event sits in a source of
+/// its own, so its pin is never hidden in a group.
 ///
 /// Until the style is ready the map is covered by a [LoadingDots] overlay so
 /// the user sees the app's loader instead of a blank platform view. The
@@ -180,10 +224,10 @@ class _MapState extends State<Map> {
   @override
   void didUpdateWidget(covariant Map oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_extraPinId(oldWidget.selectedEvent) !=
-        _extraPinId(widget.selectedEvent)) {
-      // The selected event joined or left the pins without the event list
-      // changing (a past event opened from the Events tab, then closed).
+    if (oldWidget.selectedEvent?.id != widget.selectedEvent?.id) {
+      // The selected pin moves to its own unclustered source (and the one
+      // closed back into the groups), or joins or leaves the pins altogether
+      // (a past event opened from the Events tab, then closed).
       WidgetsBinding.instance.addPostFrameCallback((_) => _syncPinsToMap());
     }
     _takeFocus(widget.focusRequest);
@@ -259,12 +303,8 @@ class _MapState extends State<Map> {
     controller.onFeatureTapped.add(_onFeatureTapped);
   }
 
-  /// Opens the bottom detail sheet for a tapped event pin.
-  ///
-  /// The tapped feature id is not guaranteed to be the event id across
-  /// platforms, so the feature's own `eventId` property is read back with
-  /// [MapLibreMapController.queryRenderedFeatures]; the callback id is only a
-  /// fallback when that query fails.
+  /// Routes a tap on the map's features: a group ([_clustersLayerId]) zooms
+  /// in or lists its events, a pin opens its event's sheet.
   Future<void> _onFeatureTapped(
     Point<double> point,
     LatLng coordinates,
@@ -272,37 +312,141 @@ class _MapState extends State<Map> {
     String layerId,
     Annotation? annotation,
   ) async {
-    if (layerId != _eventsLayerId) return;
-    final controller = _controller;
-    if (controller == null || !mounted) return;
-
-    String? eventId;
-    try {
-      final features = await controller.queryRenderedFeatures(point, const [
-        _eventsLayerId,
-      ], null);
-      if (features.isNotEmpty) {
-        final dynamic feature = features.first;
-        final dynamic properties = feature['properties'];
-        eventId = properties?['eventId']?.toString();
-      }
-    } on Object {
-      // Fall back to the raw feature id below.
+    switch (layerId) {
+      case _clustersLayerId:
+        await _onClusterTapped(point, coordinates, id);
+      case _eventsLayerId || _selectedLayerId:
+        await _onPinTapped(point, id, layerId);
     }
+  }
 
-    eventId ??= id;
+  /// The first feature of [layerId] drawn under [point], or `null` when the
+  /// query fails or finds nothing.
+  Future<Object?> _featureAt(Point<double> point, String layerId) async {
+    final controller = _controller;
+    if (controller == null) return null;
+    try {
+      final features = await controller.queryRenderedFeatures(point, [
+        layerId,
+      ], null);
+      return features.isEmpty ? null : features.first;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Opens the bottom detail sheet for a tapped event pin.
+  ///
+  /// The tapped feature id is not guaranteed to be the event id across
+  /// platforms, so the feature's own `eventId` property is read back with
+  /// [MapLibreMapController.queryRenderedFeatures]; the callback id is only a
+  /// fallback when that query fails.
+  Future<void> _onPinTapped(
+    Point<double> point,
+    String id,
+    String layerId,
+  ) async {
+    if (_controller == null || !mounted) return;
+    final eventId = featureEventId(await _featureAt(point, layerId)) ?? id;
     if (!mounted) return;
 
-    Event? tapped;
-    for (final event in _pinned) {
-      if (event.id == eventId) {
-        tapped = event;
-        break;
-      }
-    }
+    final tapped = _pinnedById(eventId);
     if (tapped == null) return;
-
     widget.onSelectedEventChanged?.call(tapped);
+  }
+
+  /// The pinned event with [id], if any.
+  Event? _pinnedById(String id) {
+    for (final event in _pinned) {
+      if (event.id == id) return event;
+    }
+    return null;
+  }
+
+  /// Zooms onto a tapped group until it splits, centred on it. A group that
+  /// never splits (its events share a place, see [clusterMaxZoom]) lists its
+  /// events instead, and picking one opens its sheet.
+  ///
+  /// The group's `cluster_id` and position are read back from the rendered
+  /// feature; the callback id (MapLibre uses the cluster id as the feature id)
+  /// and the tap position are the fallbacks.
+  Future<void> _onClusterTapped(
+    Point<double> point,
+    LatLng tappedAt,
+    String id,
+  ) async {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    final feature = await _featureAt(point, _clustersLayerId);
+    final clusterId = featureClusterId(feature) ?? int.tryParse(id);
+    if (clusterId == null || !mounted || controller != _controller) return;
+
+    final int expansionZoom;
+    try {
+      expansionZoom = await controller.getClusterExpansionZoom(
+        _eventsSourceId,
+        clusterId,
+      );
+    } on Object {
+      return;
+    }
+    // 0 means the group no longer exists: the pins changed under the tap.
+    if (expansionZoom <= 0 || !mounted || controller != _controller) return;
+
+    if (expansionZoom > clusterMaxZoom) {
+      await _listClusterEvents(
+        clusterId,
+        size: featurePointCount(feature) ?? _pinned.length,
+      );
+      return;
+    }
+
+    final center = featurePoint(feature) ?? tappedAt;
+    // Half a level past the split, so the camera settles on tiles where the
+    // group is already apart rather than right on the boundary.
+    final zoom = expansionZoom + 0.5;
+    await controller.animateCamera(
+      CameraUpdate.newLatLngZoom(
+        focusCameraTarget(
+          center,
+          zoom: zoom,
+          // An open sheet hides the bottom of the map: centre the group in
+          // what is left.
+          offsetY: widget.selectedEvent == null ? 0 : widget.obscuredBottom / 2,
+        ),
+        zoom,
+      ),
+      duration: const Duration(milliseconds: 500),
+    );
+  }
+
+  /// Lists the events of the group [clusterId] (of [size] events) in a
+  /// bottom sheet, then opens the one picked.
+  Future<void> _listClusterEvents(int clusterId, {required int size}) async {
+    final controller = _controller;
+    if (controller == null) return;
+    // Not `List<Map<String, dynamic>>`: `Map` here would name this widget.
+    final List<Object> leaves;
+    try {
+      leaves = await controller.getClusterLeaves(
+        _eventsSourceId,
+        clusterId,
+        limit: math.max(size, 1),
+      );
+    } on Object {
+      return;
+    }
+    if (!mounted || controller != _controller) return;
+
+    final events = [
+      for (final leaf in leaves)
+        if (featureEventId(leaf) case final id?) ?_pinnedById(id),
+    ]..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+    if (events.isEmpty) return;
+
+    final picked = await showEventClusterSheet(context, events);
+    if (picked == null || !mounted) return;
+    widget.onSelectedEventChanged?.call(picked);
   }
 
   /// Closes the detail sheet when the map background is tapped.
@@ -318,22 +462,74 @@ class _MapState extends State<Map> {
     // Images belong to the style: a fresh one holds none of them yet.
     _pinImages.clear();
 
+    final accent = _hexColor(_colors?.accentColor ?? const Color(0xFFFF8000));
+
     // Sources and layers may only be created once the style is loaded — before
     // this point the plugin rejects every style call with STYLE_NOT_READY.
-    await controller.addGeoJsonSource(_eventsSourceId, _emptyFeatureCollection);
+    await controller.addSource(
+      _eventsSourceId,
+      const GeojsonSourceProperties(
+        data: _emptyFeatureCollection,
+        cluster: true,
+        clusterRadius: clusterRadius,
+        clusterMaxZoom: clusterMaxZoom,
+        maxzoom: clusterMaxZoom,
+      ),
+    );
+    // A group: an accent bubble ringed in white like the anchor dots, a
+    // little larger as it holds more events. The accent is the same in the
+    // light and dark palettes, so the theme never restyles it.
+    await controller.addCircleLayer(
+      _eventsSourceId,
+      _clustersLayerId,
+      CircleLayerProperties(
+        circleRadius: [
+          Expressions.step,
+          [Expressions.get, 'point_count'],
+          18,
+          10,
+          22,
+          100,
+          26,
+        ],
+        circleColor: accent,
+        circleStrokeWidth: 3,
+        circleStrokeColor: '#FFFFFF',
+      ),
+      filter: _isCluster,
+    );
+    await controller.addSymbolLayer(
+      _eventsSourceId,
+      _clusterCountLayerId,
+      const SymbolLayerProperties(
+        textField: [Expressions.get, 'point_count_abbreviated'],
+        textFont: _clusterCountFonts,
+        textSize: 14,
+        textColor: '#FFFFFF',
+        textAllowOverlap: true,
+        textIgnorePlacement: true,
+      ),
+      filter: _isCluster,
+      // Taps land on the bubble underneath.
+      enableInteraction: false,
+    );
     await controller.addSymbolLayer(
       _eventsSourceId,
       _eventsLayerId,
-      SymbolLayerProperties(
-        // Data-driven: each feature points at its own uploaded pin image.
-        iconImage: [Expressions.get, 'icon'],
-        // The PNG's bottom edge (the anchor dot's base) sits on the coordinate,
-        // matching the FractionalTranslation(-0.5, -1) of the old overlay.
-        iconAnchor: 'bottom',
-        // Pins always render, even when several overlap — same as the overlay.
-        iconAllowOverlap: true,
-        iconIgnorePlacement: true,
-      ),
+      _pinLayerProperties,
+      filter: const [
+        Expressions.not,
+        [Expressions.has, 'point_count'],
+      ],
+    );
+    await controller.addGeoJsonSource(
+      _selectedSourceId,
+      _emptyFeatureCollection,
+    );
+    await controller.addSymbolLayer(
+      _selectedSourceId,
+      _selectedLayerId,
+      _pinLayerProperties,
     );
     // The tab can be closed while those platform calls are in flight; a
     // disposed map must not be handed more work.
@@ -349,7 +545,7 @@ class _MapState extends State<Map> {
         // A dot the size of a fingertip, ringed in white so it stays legible
         // over any basemap.
         circleRadius: 7,
-        circleColor: _hexColor(_colors?.accentColor ?? const Color(0xFFFF8000)),
+        circleColor: accent,
         circleStrokeWidth: 3,
         circleStrokeColor: '#FFFFFF',
         circleOpacity: 0.95,
@@ -368,6 +564,22 @@ class _MapState extends State<Map> {
     'type': 'FeatureCollection',
     'features': <dynamic>[],
   };
+
+  /// Layer filter keeping the groups of the clustered source.
+  static const _isCluster = [Expressions.has, 'point_count'];
+
+  /// How a pin is drawn, in the clustered source and the selected one alike.
+  static const _pinLayerProperties = SymbolLayerProperties(
+    // Data-driven: each feature points at its own uploaded pin image.
+    iconImage: [Expressions.get, 'icon'],
+    // The PNG's bottom edge (the anchor dot's base) sits on the coordinate,
+    // matching the FractionalTranslation(-0.5, -1) of the old overlay.
+    iconAnchor: 'bottom',
+    // Pins always render, even when several overlap: grouping is what keeps
+    // them apart, and a pin MapLibre chose to hide could not be tapped.
+    iconAllowOverlap: true,
+    iconIgnorePlacement: true,
+  );
 
   /// Events that can actually be pinned: they carry coordinates and an id to
   /// key their image by.
@@ -403,6 +615,8 @@ class _MapState extends State<Map> {
       // Collected as `dynamic` because `Map<String, dynamic>` would name this
       // widget class rather than the core collection type.
       final features = <dynamic>[];
+      final selectedFeatures = <dynamic>[];
+      final selectedId = widget.selectedEvent?.id;
       for (final event in _pinnableEvents) {
         final look = (
           name: event.name,
@@ -430,7 +644,9 @@ class _MapState extends State<Map> {
           await controller.addImage(iconId, bytes);
           _pinImages[event.id] = (look: look, iconId: iconId);
         }
-        features.add({
+        // The open event goes to its own unclustered source, so its pin
+        // stays visible whatever groups form around it.
+        (event.id == selectedId ? selectedFeatures : features).add({
           'type': 'Feature',
           'id': event.id,
           'properties': {
@@ -445,11 +661,22 @@ class _MapState extends State<Map> {
         });
       }
 
-      if (!mounted || controller != _controller) return;
-      await controller.setGeoJsonSource(_eventsSourceId, {
-        'type': 'FeatureCollection',
-        'features': features,
-      });
+      // A pin moving between the two sources is added to its new one before
+      // it leaves the old one: drawn twice for a frame at worst, never
+      // missing. With a selection it moves into the selected source,
+      // without one it moves back into the groups.
+      final updates = [
+        (_selectedSourceId, selectedFeatures),
+        (_eventsSourceId, features),
+      ];
+      for (final (sourceId, sourceFeatures)
+          in selectedFeatures.isEmpty ? updates.reversed : updates) {
+        if (!mounted || controller != _controller) return;
+        await controller.setGeoJsonSource(sourceId, {
+          'type': 'FeatureCollection',
+          'features': sourceFeatures,
+        });
+      }
     } finally {
       _syncing = false;
     }
