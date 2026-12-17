@@ -220,6 +220,16 @@ Until it has been applied, a signed-in account cannot load its profile: PostgRES
 answers `Could not find the table 'public.profiles'` (PGRST205) and the gate
 shows **Impossible de charger votre profil** with a **Réessayer** button.
 
+### Event photos
+
+`supabase/migrations/20261217100000_event_photos.sql` creates the
+`event_photos` table **and** the private `event-photos` Storage bucket (10 MB
+per file, images only) with its policies, so `supabase db push` is all it
+takes; nothing to click in the dashboard. It replaces the old hand-made
+`event_photos` table. Files left behind by a deleted event or account stay in
+the bucket but can no longer be read; clear them from the Storage page if
+needed.
+
 ## Dart type generation
 
 Model types are generated from the linked project's schema by the **Supadart**

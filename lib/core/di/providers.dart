@@ -19,19 +19,26 @@ import '../../features/events/data/address_service.dart';
 import '../../features/events/data/bring_list_mapper.dart';
 import '../../features/events/data/bring_list_remote_data_source.dart';
 import '../../features/events/data/bring_list_repository_impl.dart';
+import '../../features/events/data/device_photo_picker.dart';
+import '../../features/events/data/device_photo_saver.dart';
 import '../../features/events/data/event_guest_mapper.dart';
 import '../../features/events/data/event_guest_remote_data_source.dart';
 import '../../features/events/data/event_guest_repository_impl.dart';
 import '../../features/events/data/event_mapper.dart';
+import '../../features/events/data/event_photo_mapper.dart';
+import '../../features/events/data/event_photo_remote_data_source.dart';
+import '../../features/events/data/event_photo_repository_impl.dart';
 import '../../features/events/data/event_remote_data_source.dart';
 import '../../features/events/data/event_repository_impl.dart';
 import '../../features/events/domain/address_search.dart';
 import '../../features/events/domain/bring_list_repository.dart';
 import '../../features/events/domain/event_guest_repository.dart';
+import '../../features/events/domain/event_photo_repository.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/presentation/bring_list_controller.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
+import '../../features/events/presentation/event_photo_controller.dart';
 import '../../features/events/presentation/event_type_filter.dart';
 import '../../features/friends/data/friend_mapper.dart';
 import '../../features/friends/data/friend_remote_data_source.dart';
@@ -59,17 +66,22 @@ import '../config/build_info.dart';
 /// never runs).
 class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
-  /// [eventInviteRepository], [friendRepository], [chatRepository] and
-  /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
-  /// on in-memory fakes. [nativeSignIn] replaces the device's Google/Apple
-  /// sheets. [updateRepository] and [updateInstaller] replace GitHub and the
-  /// `ota_update` plugin. [gifSearch] replaces GIPHY.
+  /// [eventPhotoRepository], [eventInviteRepository], [friendRepository],
+  /// [chatRepository] and [circleRepository] replace the Supabase-backed
+  /// ones, so widget tests can mount the real provider scope on in-memory
+  /// fakes. [nativeSignIn] replaces the device's Google/Apple sheets,
+  /// [photoPicker] / [photoSaver] the device's gallery and camera,
+  /// [updateRepository] / [updateInstaller] GitHub and the `ota_update`
+  /// plugin, and [gifSearch] GIPHY.
   AppDependencies({
     NativeSignIn? nativeSignIn,
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
     BringListRepository? bringListRepository,
+    EventPhotoRepository? eventPhotoRepository,
+    PhotoPicker? photoPicker,
+    PhotoSaver? photoSaver,
     EventInviteRepository? eventInviteRepository,
     FriendRepository? friendRepository,
     ChatRepository? chatRepository,
@@ -79,6 +91,8 @@ class AppDependencies {
     GifSearch? gifSearch,
   }) : _service = service ?? SupabaseService(),
        nativeSignIn = nativeSignIn ?? DeviceNativeSignIn(),
+       photoPicker = photoPicker ?? DevicePhotoPicker(),
+       photoSaver = photoSaver ?? devicePhotoSaver(),
        updateRepository = updateRepository ?? GitHubReleaseRepository(),
        updateInstaller = updateInstaller ?? const OtaUpdateInstaller(),
        gifSearch = gifSearch ?? GiphyGifSearch.fromEnvironment() {
@@ -99,6 +113,12 @@ class AppDependencies {
         SupabaseBringListRepository(
           BringListRemoteDataSource(_service),
           const BringListMapper(),
+        );
+    this.eventPhotoRepository =
+        eventPhotoRepository ??
+        SupabaseEventPhotoRepository(
+          EventPhotoRemoteDataSource(_service),
+          const EventPhotoMapper(),
         );
     this.eventInviteRepository =
         eventInviteRepository ??
@@ -141,6 +161,15 @@ class AppDependencies {
 
   /// The event bring-list ("qui ramène quoi ?").
   late final BringListRepository bringListRepository;
+
+  /// The photos shared on an event.
+  late final EventPhotoRepository eventPhotoRepository;
+
+  /// The device's gallery and camera, for adding event photos.
+  final PhotoPicker photoPicker;
+
+  /// Saves event photos to the device (a browser download on the web).
+  final PhotoSaver photoSaver;
 
   /// Friends and circles for the invite page shown after creating an event.
   late final EventInviteRepository eventInviteRepository;
@@ -219,6 +248,13 @@ Widget buildProviderScope({
       ),
       ChangeNotifierProvider(
         create: (_) => BringListController(deps.bringListRepository),
+      ),
+      ChangeNotifierProvider(
+        create: (_) => EventPhotoController(
+          deps.eventPhotoRepository,
+          picker: deps.photoPicker,
+          saver: deps.photoSaver,
+        ),
       ),
       ChangeNotifierProvider(create: (_) => EventInvitationController()),
       // The Messages list belongs to the signed-in user too: it reloads and

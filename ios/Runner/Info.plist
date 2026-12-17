@@ -55,12 +55,14 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Gathermap accède à vos photos pour que vous puissiez les envoyer dans vos conversations.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Gathermap utilise l’appareil photo pour envoyer une photo dans vos conversations.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Gathermap utilise votre position pour vous situer sur la carte.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Gathermap utilise l’appareil photo pour ajouter des photos à vos événements et en envoyer dans vos conversations.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Gathermap accède à vos photos pour les envoyer dans vos conversations, les partager sur vos événements et y enregistrer celles des autres.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Gathermap enregistre les photos de vos événements dans votre photothèque.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

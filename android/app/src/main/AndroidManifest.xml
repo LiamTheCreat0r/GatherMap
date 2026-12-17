@@ -4,21 +4,26 @@
          raises the runtime prompt; these declare the permissions it asks for. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- Mandatory updates (lib/features/updates): ota_update downloads the
-         new APK and opens Android's installer, which asks once for « Installer
-         des applis inconnues ». The download goes to internal storage, so the
-         storage permission the plugin declares is not needed, and the silent
-         install it offers is for system apps only. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Saving event photos to the gallery (the gal plugin). Only Android 10
+         and older need it; newer versions save without a permission.
+         `replace` swaps in this capped declaration for the unbounded one
+         ota_update brings (its download goes to internal storage). -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        tools:node="remove"/>
+        android:maxSdkVersion="29"
+        tools:node="replace"/>
+    <!-- Mandatory updates (lib/features/updates): ota_update downloads the
+         new APK and opens Android's installer, which asks once for « Installer
+         des applis inconnues ». The silent install the plugin offers is for
+         system apps only. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission
         android:name="android.permission.INSTALL_PACKAGES"
         tools:node="remove"/>
     <application
         android:label="Gathermap"
         android:name="${applicationName}"
+        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

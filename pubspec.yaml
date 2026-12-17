@@ -76,9 +76,12 @@ dependencies:
     sign_in_with_apple: ^8.2.0
     crypto: ^3.0.8
 
-    # photos sent in conversations (gallery or camera; Photo Picker on
-    # Android 13+, so no storage permission)
+    # photos sent in conversations and posted on events (gallery or camera;
+    # Photo Picker on Android 13+, so no storage permission to pick). gal
+    # saves event photos to the gallery; web downloads them in a browser.
     image_picker: ^1.2.4
+    gal: ^3.0.2
+    web: ^1.1.2
 
 dev_dependencies:
     flutter_test:
