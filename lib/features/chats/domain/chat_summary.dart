@@ -8,9 +8,14 @@ class ChatPreview {
     required this.senderId,
     required this.senderName,
     required this.sentAt,
+    this.isPhoto = false,
   });
 
+  /// The text; empty for a photo sent alone.
   final String content;
+
+  /// True when the message is a photo without text.
+  final bool isPhoto;
   final String senderId;
 
   /// First name (or handle) of the sender; empty when unknown.

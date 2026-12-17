@@ -1,4 +1,4 @@
-/// One message of a conversation.
+/// One message of a conversation: text, a photo, or a photo with a caption.
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -7,6 +7,8 @@ class ChatMessage {
     required this.content,
     required this.sentAt,
     this.senderName = '',
+    this.hasImage = false,
+    this.imageUrl,
   });
 
   final String id;
@@ -16,8 +18,16 @@ class ChatMessage {
   /// Display name of the sender; empty until their profile is known.
   final String senderName;
 
+  /// The text, or the photo's caption; empty for a photo alone.
   final String content;
   final DateTime sentAt;
+
+  /// True when the message carries a photo.
+  final bool hasImage;
+
+  /// Where the photo can be loaded from; `null` while it is not available
+  /// (not signed yet, or no photo).
+  final String? imageUrl;
 
   /// True when [userId] wrote it.
   bool isFrom(String? userId) => userId != null && senderId == userId;

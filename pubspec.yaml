@@ -76,6 +76,10 @@ dependencies:
     sign_in_with_apple: ^8.2.0
     crypto: ^3.0.8
 
+    # photos sent in conversations (gallery or camera; Photo Picker on
+    # Android 13+, so no storage permission)
+    image_picker: ^1.2.4
+
 dev_dependencies:
     flutter_test:
         sdk: flutter
