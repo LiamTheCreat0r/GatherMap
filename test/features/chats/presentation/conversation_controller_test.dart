@@ -350,8 +350,8 @@ void main() {
 
     const gif = Gif(
       id: 'g',
-      url: 'https://media.giphy.com/media/g/200w.gif',
-      previewUrl: 'https://media.giphy.com/media/g/200w_d.gif',
+      url: 'https://static.klipy.com/ii/g/sm.gif',
+      previewUrl: 'https://static.klipy.com/ii/g/xs.gif',
     );
     expect(await controller.sendGif(gif), isTrue);
     await _settle();

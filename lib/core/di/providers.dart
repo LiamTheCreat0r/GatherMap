@@ -7,7 +7,7 @@ import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/chats/data/chat_mapper.dart';
 import '../../features/chats/data/chat_remote_data_source.dart';
 import '../../features/chats/data/chat_repository_impl.dart';
-import '../../features/chats/data/giphy_gif_search.dart';
+import '../../features/chats/data/klipy_gif_search.dart';
 import '../../features/chats/domain/chat_repository.dart';
 import '../../features/chats/domain/gif.dart';
 import '../../features/chats/presentation/chat_list_controller.dart';
@@ -72,7 +72,7 @@ class AppDependencies {
   /// fakes. [nativeSignIn] replaces the device's Google/Apple sheets,
   /// [photoPicker] / [photoSaver] the device's gallery and camera,
   /// [updateRepository] / [updateInstaller] GitHub and the `ota_update`
-  /// plugin, and [gifSearch] GIPHY.
+  /// plugin, and [gifSearch] KLIPY.
   AppDependencies({
     NativeSignIn? nativeSignIn,
     SupabaseService? service,
@@ -95,7 +95,7 @@ class AppDependencies {
        photoSaver = photoSaver ?? devicePhotoSaver(),
        updateRepository = updateRepository ?? GitHubReleaseRepository(),
        updateInstaller = updateInstaller ?? const OtaUpdateInstaller(),
-       gifSearch = gifSearch ?? GiphyGifSearch.fromEnvironment() {
+       gifSearch = gifSearch ?? KlipyGifSearch.fromEnvironment() {
     this.eventRepository =
         eventRepository ??
         SupabaseEventRepository(
@@ -190,7 +190,7 @@ class AppDependencies {
   final UpdateInstaller updateInstaller;
 
   /// GIF search for the chat composer; `null` (no GIFs offered) when
-  /// `GIPHY_API_KEY` is not set at build time.
+  /// `KLIPY_API_KEY` is not set at build time.
   final GifSearch? gifSearch;
 
   /// Geocoder used by the create-event form.

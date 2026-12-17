@@ -16,8 +16,8 @@ class _FakeGifs implements GifSearch {
 
   static const _gif = Gif(
     id: 'party',
-    url: 'https://media.giphy.com/media/party/200w.gif',
-    previewUrl: 'https://media.giphy.com/media/party/200w_d.gif',
+    url: 'https://static.klipy.com/ii/party/sm.gif',
+    previewUrl: 'https://static.klipy.com/ii/party/xs.gif',
     title: 'Party',
   );
 
@@ -185,7 +185,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-attach-gif')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Powered by GIPHY'), findsOneWidget);
+    expect(find.text('Powered by KLIPY'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('gif-search-field')),
       'fête',

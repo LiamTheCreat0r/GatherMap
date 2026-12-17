@@ -169,7 +169,8 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
               color: colors.primaryTextColor,
             ),
             decoration: InputDecoration(
-              hintText: 'Rechercher un GIF',
+              // KLIPY's terms require this placeholder ("Search KLIPY").
+              hintText: 'Rechercher sur KLIPY',
               prefixIcon: Icon(Icons.search, color: colors.secondaryTextColor),
               isDense: true,
               filled: true,
@@ -190,11 +191,11 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
           ),
         ),
         Expanded(child: body),
-        // GIPHY's terms ask for this attribution wherever its results show.
+        // KLIPY's guidelines suggest this mark wherever its results show.
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-            'Powered by GIPHY',
+            'Powered by KLIPY',
             textAlign: TextAlign.center,
             style: textStyles.labelStyle.copyWith(
               color: colors.secondaryTextColor,

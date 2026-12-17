@@ -25,7 +25,7 @@ import 'poll_card.dart';
 ///
 /// The composer's photo button attaches a photo to the next message; its
 /// « + » posts a poll, and a GIF when a [GifSearch] is provided above (none
-/// without a `GIPHY_API_KEY`).
+/// without a `KLIPY_API_KEY`).
 class ConversationView extends StatelessWidget {
   const ConversationView({
     super.key,
@@ -477,7 +477,7 @@ class _ComposerState extends State<_Composer> {
     final canSend =
         canPost && ChatRules.canSend(_text.text, withImage: _image != null);
     final image = _image;
-    // Absent without a GIPHY key, and in tests that provide none.
+    // Absent without a KLIPY key, and in tests that provide none.
     final gifSearch = Provider.of<GifSearch?>(context, listen: false);
 
     return Padding(

@@ -95,15 +95,36 @@ void main() {
     });
   });
 
-  test('GifRules only lets GIPHY addresses through', () {
+  test('GifRules only lets KLIPY addresses be sent', () {
     expect(
-      GifRules.isAllowedUrl('https://media3.giphy.com/media/x/200w.gif'),
+      GifRules.isAllowedUrl('https://static.klipy.com/ii/x/sm.gif'),
       isTrue,
     );
-    expect(GifRules.isAllowedUrl('https://i.giphy.com/x.gif'), isTrue);
-    expect(GifRules.isAllowedUrl('http://media.giphy.com/x.gif'), isFalse);
+    expect(GifRules.isAllowedUrl('http://static.klipy.com/x.gif'), isFalse);
     expect(
-      GifRules.isAllowedUrl('https://media.giphy.com.evil.io/x.gif'),
+      GifRules.isAllowedUrl('https://static.klipy.com.evil.io/x.gif'),
+      isFalse,
+    );
+    expect(
+      GifRules.isAllowedUrl('https://media3.giphy.com/media/x/200w.gif'),
+      isFalse,
+      reason: 'GIPHY is no longer the provider',
+    );
+  });
+
+  test('GifRules still shows GIPHY GIFs sent before KLIPY', () {
+    expect(
+      GifRules.isDisplayableUrl('https://static.klipy.com/ii/x/sm.gif'),
+      isTrue,
+    );
+    expect(
+      GifRules.isDisplayableUrl('https://media3.giphy.com/media/x/200w.gif'),
+      isTrue,
+    );
+    expect(GifRules.isDisplayableUrl('https://i.giphy.com/x.gif'), isTrue);
+    expect(GifRules.isDisplayableUrl('http://media.giphy.com/x.gif'), isFalse);
+    expect(
+      GifRules.isDisplayableUrl('https://media.giphy.com.evil.io/x.gif'),
       isFalse,
     );
   });

@@ -29,7 +29,7 @@ class Gif {
   }
 }
 
-/// Finds GIFs to send (GIPHY in the app).
+/// Finds GIFs to send (KLIPY in the app).
 abstract interface class GifSearch {
   /// What is popular right now, shown before anything is typed.
   Future<List<Gif>> trending({int limit});
@@ -38,14 +38,25 @@ abstract interface class GifSearch {
   Future<List<Gif>> search(String query, {int limit});
 }
 
-/// Which GIF addresses a message may carry (the `message_kind_shape` check).
+/// Which GIF addresses a message may carry.
 abstract final class GifRules {
-  static final RegExp _allowed = RegExp(
+  /// KLIPY's media host: the only one a new GIF may come from (the
+  /// `message_kind_shape` check).
+  static final RegExp _allowed = RegExp(r'^https://static\.klipy\.com/');
+
+  /// GIPHY, the previous provider: its GIFs already sent are still shown.
+  static final RegExp _legacy = RegExp(
     r'^https://(media[0-9]*|i)\.giphy\.com/',
   );
 
   static const int maxUrlLength = 500;
 
+  /// Whether a GIF at [url] may be sent.
   static bool isAllowedUrl(String url) =>
       url.length <= maxUrlLength && _allowed.hasMatch(url);
+
+  /// Whether a stored GIF at [url] is shown as a GIF (else as plain text).
+  static bool isDisplayableUrl(String url) =>
+      isAllowedUrl(url) ||
+      (url.length <= maxUrlLength && _legacy.hasMatch(url));
 }

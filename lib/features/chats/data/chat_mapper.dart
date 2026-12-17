@@ -150,12 +150,12 @@ class ChatMapper {
     );
   }
 
-  /// What a `message` row is. A GIF row whose address is not GIPHY's is
-  /// shown as text (and never as a photo).
+  /// What a `message` row is. A GIF row whose address is neither KLIPY's nor
+  /// (sent before the switch) GIPHY's is shown as text (and never as a photo).
   MessageKind kindOf(Map<String, dynamic> data) {
     final image = data[ChatColumns.image];
     return switch (data[ChatColumns.messageKind]) {
-      'gif' when image is String && GifRules.isAllowedUrl(image) =>
+      'gif' when image is String && GifRules.isDisplayableUrl(image) =>
         MessageKind.gif,
       'poll' => MessageKind.poll,
       _ => MessageKind.text,
@@ -163,7 +163,7 @@ class ChatMapper {
   }
 
   /// The storage path of a `message` row's photo, if it has one. Only text
-  /// messages carry photos: a GIF's `image` is a GIPHY address.
+  /// messages carry photos: a GIF's `image` is a provider address.
   String? imagePathOf(Map<String, dynamic> data) {
     if (data[ChatColumns.messageKind] case final String kind
         when kind != 'text') {
@@ -300,6 +300,9 @@ class ChatMapper {
       '42501' => const ChatException(
         'Vous ne participez plus à cette conversation.',
       ),
+      // The GIF address check, not the text length one.
+      '23514' when error.message.contains('message_kind_shape') =>
+        const ChatException('Ce GIF n’est pas accepté par le serveur.'),
       '23514' => const ChatException(
         'Le message doit faire entre 1 et 2000 caractères.',
       ),
