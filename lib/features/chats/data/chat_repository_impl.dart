@@ -6,6 +6,8 @@ import '../domain/chat_image.dart';
 import '../domain/chat_message.dart';
 import '../domain/chat_repository.dart';
 import '../domain/chat_summary.dart';
+import '../domain/gif.dart';
+import '../domain/poll.dart';
 import 'chat_mapper.dart';
 import 'chat_remote_data_source.dart';
 
@@ -111,6 +113,57 @@ class SupabaseChatRepository implements ChatRepository {
       '${_random.nextInt(1 << 32).toRadixString(36)}';
 
   static final _random = Random.secure();
+
+  @override
+  Future<void> sendGif({
+    required String chatId,
+    required String senderId,
+    required Gif gif,
+  }) {
+    if (!GifRules.isAllowedUrl(gif.url)) {
+      return Future.error(
+        const ChatException('Ce GIF ne peut pas être envoyé.'),
+      );
+    }
+    return _guard(
+      () => _source.insertMessage(
+        _mapper.toGifInsert(chatId: chatId, senderId: senderId, gif: gif),
+      ),
+    );
+  }
+
+  @override
+  Future<List<Poll>> fetchPolls(String chatId) => _guard(() async {
+    final rows = await _source.fetchPollRows(chatId);
+    return _mapper.toPolls(
+      polls: rows.polls,
+      options: rows.options,
+      votes: rows.votes,
+    );
+  });
+
+  @override
+  Stream<void> watchPollChanges(String chatId) =>
+      _source.watchPollChanges(chatId);
+
+  @override
+  Future<void> createPoll({required String chatId, required PollDraft draft}) {
+    final problem = draft.problem;
+    if (problem != null) return Future.error(ChatException(problem));
+    return _guard(
+      () => _source.createPoll(
+        _mapper.toCreatePollParams(chatId: chatId, draft: draft),
+      ),
+    );
+  }
+
+  @override
+  Future<void> vote({required String pollId, required Set<String> optionIds}) =>
+      _guard(() => _source.votePoll(pollId, optionIds.toList()));
+
+  @override
+  Future<void> closePoll(String pollId) =>
+      _guard(() => _source.closePoll(pollId));
 
   @override
   Future<void> markRead({required String chatId, required String userId}) =>

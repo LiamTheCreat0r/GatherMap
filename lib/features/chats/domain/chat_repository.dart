@@ -1,6 +1,8 @@
 import 'chat_image.dart';
 import 'chat_message.dart';
 import 'chat_summary.dart';
+import 'gif.dart';
+import 'poll.dart';
 
 /// How the chats feature reads conversations and sends messages.
 ///
@@ -33,6 +35,31 @@ abstract interface class ChatRepository {
     String? content,
     ChatImage? image,
   });
+
+  /// Sends [gif] from [senderId] into [chatId].
+  Future<void> sendGif({
+    required String chatId,
+    required String senderId,
+    required Gif gif,
+  });
+
+  /// Every poll of [chatId], with its options and votes.
+  Future<List<Poll>> fetchPolls(String chatId);
+
+  /// Emits whenever a poll of [chatId] is posted, voted on or closed.
+  ///
+  /// Cancelling the subscription closes the realtime channel.
+  Stream<void> watchPollChanges(String chatId);
+
+  /// Posts [draft] into [chatId] as the signed-in user.
+  Future<void> createPoll({required String chatId, required PollDraft draft});
+
+  /// Replaces the signed-in user's answer to [pollId] with [optionIds]
+  /// (empty withdraws it).
+  Future<void> vote({required String pollId, required Set<String> optionIds});
+
+  /// Stops the votes on [pollId]; only its author may.
+  Future<void> closePoll(String pollId);
 
   /// Records that [userId] has read [chatId] up to now.
   Future<void> markRead({required String chatId, required String userId});

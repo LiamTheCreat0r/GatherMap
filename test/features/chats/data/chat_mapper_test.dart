@@ -5,6 +5,8 @@ import 'package:gathermap/features/chats/data/chat_mapper.dart';
 import 'package:gathermap/features/chats/domain/chat_image.dart';
 import 'package:gathermap/features/chats/domain/chat_message.dart';
 import 'package:gathermap/features/chats/domain/chat_summary.dart';
+import 'package:gathermap/features/chats/domain/gif.dart';
+import 'package:gathermap/features/chats/domain/poll.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -117,6 +119,140 @@ void main() {
       'chat_id': 'c',
       'sender_id': 'u',
       'content': 'hey',
+    });
+  });
+
+  group('message kinds', () {
+    test('a row without a kind is text', () {
+      final message = mapper.toMessage({'id': 'm', 'content': 'Salut'});
+      expect(message.kind, MessageKind.text);
+      expect(message.gifUrl, isNull);
+    });
+
+    test('a GIF row carries its GIPHY address', () {
+      final message = mapper.toMessage({
+        'id': 'm',
+        'kind': 'gif',
+        'image': 'https://media1.giphy.com/media/abc/200w.gif',
+      });
+      expect(message.kind, MessageKind.gif);
+      expect(message.gifUrl, 'https://media1.giphy.com/media/abc/200w.gif');
+      // Its address is not a storage path: never signed, never a photo.
+      expect(message.hasImage, isFalse);
+      expect(
+        mapper.imagePathOf({
+          'kind': 'gif',
+          'image': 'https://media1.giphy.com/media/abc/200w.gif',
+        }),
+        isNull,
+      );
+    });
+
+    test('a text row with an image is a photo', () {
+      final message = mapper.toMessage({
+        'id': 'm',
+        'kind': 'text',
+        'image': 'c/u-1.jpg',
+      });
+      expect(message.kind, MessageKind.text);
+      expect(message.hasImage, isTrue);
+      expect(message.gifUrl, isNull);
+    });
+
+    test('a GIF from anywhere else is shown as plain text', () {
+      final message = mapper.toMessage({
+        'id': 'm',
+        'kind': 'gif',
+        'image': 'https://tracker.example/pixel.gif',
+      });
+      expect(message.kind, MessageKind.text);
+      expect(message.gifUrl, isNull);
+    });
+
+    test('a poll row keeps its question as content', () {
+      final message = mapper.toMessage({
+        'id': 'm',
+        'kind': 'poll',
+        'content': 'Pizza ?',
+      });
+      expect(message.kind, MessageKind.poll);
+      expect(message.content, 'Pizza ?');
+    });
+
+    test('toGifInsert sends the kind and the address, no text', () {
+      expect(
+        mapper.toGifInsert(
+          chatId: 'c',
+          senderId: 'u',
+          gif: const Gif(
+            id: 'g',
+            url: 'https://media.giphy.com/a.gif',
+            previewUrl: 'https://media.giphy.com/b.gif',
+          ),
+        ),
+        {
+          'chat_id': 'c',
+          'sender_id': 'u',
+          'kind': 'gif',
+          'image': 'https://media.giphy.com/a.gif',
+        },
+      );
+    });
+  });
+
+  group('polls', () {
+    test('toPolls puts options in order and counts votes per option', () {
+      final polls = mapper.toPolls(
+        polls: [
+          {
+            'id': 'p1',
+            'message_id': 'm1',
+            'chat_id': 'c',
+            'author_id': 'lea',
+            'question': 'Quand ?',
+            'allows_multiple': true,
+            'closed_at': null,
+          },
+        ],
+        options: [
+          {'id': 'o2', 'poll_id': 'p1', 'position': 1, 'label': 'Dimanche'},
+          {'id': 'o1', 'poll_id': 'p1', 'position': 0, 'label': 'Samedi'},
+          {'id': 'x', 'poll_id': 'unknown', 'position': 0, 'label': 'Ignoré'},
+        ],
+        votes: [
+          {'option_id': 'o1', 'user_id': 'me'},
+          {'option_id': 'o1', 'user_id': 'lea'},
+          {'option_id': 'o2', 'user_id': 'me'},
+        ],
+      );
+
+      final poll = polls.single;
+      expect(poll.messageId, 'm1');
+      expect(poll.allowsMultiple, isTrue);
+      expect(poll.isClosed, isFalse);
+      expect(poll.options.map((o) => o.label), ['Samedi', 'Dimanche']);
+      expect(poll.votesFor('o1'), 2);
+      expect(poll.votesFor('o2'), 1);
+      expect(poll.voterCount, 2);
+      expect(poll.choicesOf('me'), {'o1', 'o2'});
+    });
+
+    test('toCreatePollParams sends the cleaned draft', () {
+      expect(
+        mapper.toCreatePollParams(
+          chatId: 'c',
+          draft: const PollDraft(
+            question: ' Pizza ? ',
+            options: [' Oui ', '', 'Non'],
+          ),
+        ),
+        {
+          'target_chat': 'c',
+          'question': 'Pizza ?',
+          'options': ['Oui', 'Non'],
+          'allows_multiple': false,
+        },
+      );
     });
   });
 
@@ -246,6 +382,24 @@ void main() {
   });
 
   group('mapError', () {
+    for (final (key, words) in [
+      ('poll_closed', 'clos'),
+      ('poll_single_choice', 'une seule'),
+      ('poll_not_author', 'auteur'),
+    ]) {
+      test('$key becomes a French message', () {
+        final mapped = mapper.mapError(
+          PostgrestApiException(
+            message: key,
+            statusCode: 400,
+            errorCode: 'P0001',
+          ),
+        );
+        expect(mapped, isA<ChatException>());
+        expect(mapped.toString(), contains(words));
+      });
+    }
+
     test('an RLS refusal becomes a French message', () {
       final mapped = mapper.mapError(
         const PostgrestApiException(
