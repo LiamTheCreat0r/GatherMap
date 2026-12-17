@@ -1,6 +1,6 @@
 /// What a message carries.
 enum MessageKind {
-  /// Plain text in [ChatMessage.content].
+  /// Text in [ChatMessage.content], a photo, or a photo with a caption.
   text,
 
   /// A GIF at [ChatMessage.gifUrl]; no text.
@@ -11,7 +11,8 @@ enum MessageKind {
   poll,
 }
 
-/// One message of a conversation.
+/// One message of a conversation: text, a photo (with or without a
+/// caption), a GIF or a poll.
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -22,6 +23,8 @@ class ChatMessage {
     this.senderName = '',
     this.kind = MessageKind.text,
     this.gifUrl,
+    this.hasImage = false,
+    this.imageUrl,
   });
 
   final String id;
@@ -31,7 +34,8 @@ class ChatMessage {
   /// Display name of the sender; empty until their profile is known.
   final String senderName;
 
-  /// The text, or a poll's question; empty for a GIF.
+  /// The text, a photo's caption or a poll's question; empty for a GIF or a
+  /// photo alone.
   final String content;
   final DateTime sentAt;
 
@@ -39,6 +43,13 @@ class ChatMessage {
 
   /// Where the GIF of a [MessageKind.gif] message is.
   final String? gifUrl;
+
+  /// True when a [MessageKind.text] message carries a photo.
+  final bool hasImage;
+
+  /// Where the photo can be loaded from; `null` while it is not available
+  /// (not signed yet, or no photo).
+  final String? imageUrl;
 
   /// True when [userId] wrote it.
   bool isFrom(String? userId) => userId != null && senderId == userId;

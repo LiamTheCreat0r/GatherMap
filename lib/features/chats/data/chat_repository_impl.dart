@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math';
+
 import '../../../models/profile.dart' as row;
+import '../domain/chat_image.dart';
 import '../domain/chat_message.dart';
 import '../domain/chat_repository.dart';
 import '../domain/chat_summary.dart';
@@ -32,6 +36,7 @@ class SupabaseChatRepository implements ChatRepository {
   Stream<List<ChatMessage>> watchMessages(String chatId) {
     final names = <String, String>{};
     final requested = <String>{};
+    final imageUrls = <String, String>{};
 
     return _source.watchMessages(chatId).asyncMap((rows) async {
       final missing = <String>{
@@ -46,8 +51,22 @@ class SupabaseChatRepository implements ChatRepository {
         }
       }
 
+      // Photos are signed once per opening; a failure shows a placeholder
+      // and is tried again on the next change.
+      final unsigned = <String>{
+        for (final data in rows) ?_mapper.imagePathOf(data),
+      }.difference(imageUrls.keys.toSet()).toList();
+      if (unsigned.isNotEmpty) {
+        try {
+          imageUrls.addAll(await _source.signImages(unsigned));
+        } on Object {
+          // Left unsigned.
+        }
+      }
+
       final messages = [
-        for (final data in rows) _mapper.toMessage(data, names: names),
+        for (final data in rows)
+          _mapper.toMessage(data, names: names, imageUrls: imageUrls),
       ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
       return messages;
     });
@@ -57,16 +76,43 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> send({
     required String chatId,
     required String senderId,
-    required String content,
-  }) => _guard(
-    () => _source.insertMessage(
-      _mapper.toMessageInsert(
+    String? content,
+    ChatImage? image,
+  }) => _guard(() async {
+    String? path;
+    if (image != null) {
+      path = _mapper.imagePath(
         chatId: chatId,
         senderId: senderId,
-        content: content,
-      ),
-    ),
-  );
+        stamp: _stamp(),
+        extension: image.extension,
+      );
+      await _source.uploadImage(path, image.bytes, contentType: image.mimeType);
+    }
+    try {
+      await _source.insertMessage(
+        _mapper.toMessageInsert(
+          chatId: chatId,
+          senderId: senderId,
+          content: content,
+          imagePath: path,
+        ),
+      );
+    } on Object {
+      if (path != null) {
+        // Best effort: an orphan photo is unreachable anyway.
+        unawaited(_source.removeImages([path]).catchError((Object _) {}));
+      }
+      rethrow;
+    }
+  });
+
+  /// A unique-enough file name: the time plus a random part.
+  String _stamp() =>
+      '${DateTime.now().microsecondsSinceEpoch}-'
+      '${_random.nextInt(1 << 32).toRadixString(36)}';
+
+  static final _random = Random.secure();
 
   @override
   Future<void> sendGif({

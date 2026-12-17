@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/supabase/supabase_service.dart';
+import '../../features/auth/data/device_native_sign_in.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/chats/data/chat_mapper.dart';
 import '../../features/chats/data/chat_remote_data_source.dart';
@@ -31,6 +32,7 @@ import '../../features/events/domain/event_repository.dart';
 import '../../features/events/presentation/bring_list_controller.dart';
 import '../../features/events/presentation/event_controller.dart';
 import '../../features/events/presentation/event_guest_controller.dart';
+import '../../features/events/presentation/event_type_filter.dart';
 import '../../features/friends/data/friend_mapper.dart';
 import '../../features/friends/data/friend_remote_data_source.dart';
 import '../../features/friends/data/friend_repository_impl.dart';
@@ -42,6 +44,12 @@ import '../../features/invitations/data/event_invite_repository_impl.dart';
 import '../../features/invitations/domain/event_invite_repository.dart';
 import '../../features/invitations/presentation/event_invitation_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
+import '../../features/updates/data/github_release_repository.dart';
+import '../../features/updates/data/ota_update_installer.dart';
+import '../../features/updates/domain/update_installer.dart';
+import '../../features/updates/domain/update_repository.dart';
+import '../../features/updates/presentation/update_controller.dart';
+import '../config/build_info.dart';
 
 /// The concrete implementations the app runs against.
 ///
@@ -53,8 +61,11 @@ class AppDependencies {
   /// [eventRepository], [eventGuestRepository], [bringListRepository],
   /// [eventInviteRepository], [friendRepository], [chatRepository] and
   /// [circleRepository] replace the Supabase-backed ones, so widget tests can mount the real provider scope
-  /// on in-memory fakes. [gifSearch] replaces GIPHY.
+  /// on in-memory fakes. [nativeSignIn] replaces the device's Google/Apple
+  /// sheets. [updateRepository] and [updateInstaller] replace GitHub and the
+  /// `ota_update` plugin. [gifSearch] replaces GIPHY.
   AppDependencies({
+    NativeSignIn? nativeSignIn,
     SupabaseService? service,
     EventRepository? eventRepository,
     EventGuestRepository? eventGuestRepository,
@@ -63,8 +74,13 @@ class AppDependencies {
     FriendRepository? friendRepository,
     ChatRepository? chatRepository,
     CircleRepository? circleRepository,
+    UpdateRepository? updateRepository,
+    UpdateInstaller? updateInstaller,
     GifSearch? gifSearch,
   }) : _service = service ?? SupabaseService(),
+       nativeSignIn = nativeSignIn ?? DeviceNativeSignIn(),
+       updateRepository = updateRepository ?? GitHubReleaseRepository(),
+       updateInstaller = updateInstaller ?? const OtaUpdateInstaller(),
        gifSearch = gifSearch ?? GiphyGifSearch.fromEnvironment() {
     this.eventRepository =
         eventRepository ??
@@ -112,6 +128,11 @@ class AppDependencies {
 
   final SupabaseService _service;
 
+  /// The device's own Google and Apple sign-in sheets. Builds without the
+  /// Google client ids, and platforms without a sheet, fall back to the
+  /// browser.
+  final NativeSignIn nativeSignIn;
+
   /// The events feature's data contract, implemented over Supabase.
   late final EventRepository eventRepository;
 
@@ -132,6 +153,12 @@ class AppDependencies {
 
   /// Creating and managing circles.
   late final CircleRepository circleRepository;
+
+  /// The latest CI release, for the mandatory update check.
+  final UpdateRepository updateRepository;
+
+  /// Downloads an update and opens Android's installer.
+  final UpdateInstaller updateInstaller;
 
   /// GIF search for the chat composer; `null` (no GIFs offered) when
   /// `GIPHY_API_KEY` is not set at build time.
@@ -158,7 +185,18 @@ Widget buildProviderScope({
       Provider<ChatRepository>.value(value: deps.chatRepository),
       Provider<CircleRepository>.value(value: deps.circleRepository),
       Provider<GifSearch?>.value(value: deps.gifSearch),
-      ChangeNotifierProvider(create: (_) => AuthController()),
+      ChangeNotifierProvider(
+        create: (_) => AuthController(nativeSignIn: deps.nativeSignIn),
+      ),
+      // Only release builds made by CI check (`BuildInfo.updatableBuildNumber`
+      // is null everywhere else); `UpdateGate` runs the checks.
+      ChangeNotifierProvider(
+        create: (_) => UpdateController(
+          deps.updateRepository,
+          deps.updateInstaller,
+          installedBuild: BuildInfo.updatableBuildNumber,
+        ),
+      ),
 
       // The profile cache is not per-table: it follows the session, so it is a
       // proxy over AuthController — `syncSession` loads the row on a sign-in
@@ -173,6 +211,9 @@ Widget buildProviderScope({
         create: (_) => EventController(deps.eventRepository),
         update: (_, auth, events) => events!..syncSession(auth.userId),
       ),
+      // One filter for the map and the Events tab, so both show the same
+      // event types.
+      ChangeNotifierProvider(create: (_) => EventTypeFilter()),
       ChangeNotifierProvider(
         create: (_) => EventGuestController(deps.eventGuestRepository),
       ),

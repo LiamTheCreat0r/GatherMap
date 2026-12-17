@@ -26,10 +26,10 @@ abstract final class ChatColumns {
   static const userId = 'user_id';
   static const senderId = 'sender_id';
   static const content = 'content';
+  static const image = 'image';
   static const createdAt = 'created_at';
   static const lastReadAt = 'last_read_at';
   static const messageKind = 'kind';
-  static const image = 'image';
 
   // Polls.
   static const pollTable = 'poll';
@@ -70,6 +70,10 @@ abstract final class ChatColumns {
   static const unreadCount = 'unread_count';
 
   static const eventSince = 'event_since';
+
+  /// Private bucket of the conversation photos
+  /// (`supabase/migrations/20261217090000_chat_images.sql`).
+  static const imageBucket = 'chat-images';
 }
 
 /// The single bridge between chat rows and the domain.
@@ -101,10 +105,12 @@ class ChatMapper {
         for (final name in data[ChatColumns.memberNames] as List? ?? const [])
           if (name is String && name.trim().isNotEmpty) name.trim(),
       ],
-      lastMessage: lastAt == null || lastContent == null
+      // A last message without text is a photo (`message_content_length`).
+      lastMessage: lastAt == null
           ? null
           : ChatPreview(
-              content: lastContent,
+              content: lastContent ?? '',
+              isPhoto: lastContent == null,
               senderId: data[ChatColumns.lastSenderId] as String? ?? '',
               senderName:
                   (data[ChatColumns.lastSenderName] as String?)?.trim() ?? '',
@@ -119,19 +125,17 @@ class ChatMapper {
     );
   }
 
-  /// One `message` row; [names] maps sender ids to display names.
+  /// One `message` row; [names] maps sender ids to display names and
+  /// [imageUrls] storage paths to signed URLs.
   ChatMessage toMessage(
     Map<String, dynamic> data, {
     Map<String, String> names = const {},
+    Map<String, String> imageUrls = const {},
   }) {
     final senderId = data[ChatColumns.senderId] as String? ?? '';
-    final image = data[ChatColumns.image] as String?;
-    final kind = switch (data[ChatColumns.messageKind]) {
-      'gif' when image != null && GifRules.isAllowedUrl(image) =>
-        MessageKind.gif,
-      'poll' => MessageKind.poll,
-      _ => MessageKind.text,
-    };
+    final kind = kindOf(data);
+    final gif = data[ChatColumns.image] as String?;
+    final image = imagePathOf(data);
     return ChatMessage(
       id: data[ChatColumns.id] as String? ?? '',
       chatId: data[ChatColumns.chatId] as String? ?? '',
@@ -140,9 +144,46 @@ class ChatMapper {
       content: data[ChatColumns.content] as String? ?? '',
       sentAt: _date(data[ChatColumns.createdAt]) ?? DateTime.now(),
       kind: kind,
-      gifUrl: kind == MessageKind.gif ? image : null,
+      gifUrl: kind == MessageKind.gif ? gif : null,
+      hasImage: image != null,
+      imageUrl: image == null ? null : imageUrls[image],
     );
   }
+
+  /// What a `message` row is. A GIF row whose address is not GIPHY's is
+  /// shown as text (and never as a photo).
+  MessageKind kindOf(Map<String, dynamic> data) {
+    final image = data[ChatColumns.image];
+    return switch (data[ChatColumns.messageKind]) {
+      'gif' when image is String && GifRules.isAllowedUrl(image) =>
+        MessageKind.gif,
+      'poll' => MessageKind.poll,
+      _ => MessageKind.text,
+    };
+  }
+
+  /// The storage path of a `message` row's photo, if it has one. Only text
+  /// messages carry photos: a GIF's `image` is a GIPHY address.
+  String? imagePathOf(Map<String, dynamic> data) {
+    if (data[ChatColumns.messageKind] case final String kind
+        when kind != 'text') {
+      return null;
+    }
+    return switch (data[ChatColumns.image]) {
+      final String path when path.trim().isNotEmpty => path,
+      _ => null,
+    };
+  }
+
+  /// Where a photo goes in the bucket: the chat's folder, which is what the
+  /// storage policies and `message_image_in_chat` check. [stamp] makes the
+  /// name unique.
+  String imagePath({
+    required String chatId,
+    required String senderId,
+    required String stamp,
+    required String extension,
+  }) => '$chatId/$senderId-$stamp.$extension';
 
   Map<String, dynamic> toGifInsert({
     required String chatId,
@@ -223,15 +264,22 @@ class ChatMapper {
     ChatColumns.allowsMultiple: draft.allowsMultiple,
   };
 
+  /// The `message` insert; blank text is left out, so a photo alone has no
+  /// content.
   Map<String, dynamic> toMessageInsert({
     required String chatId,
     required String senderId,
-    required String content,
-  }) => {
-    ChatColumns.chatId: chatId,
-    ChatColumns.senderId: senderId,
-    ChatColumns.content: content,
-  };
+    String? content,
+    String? imagePath,
+  }) {
+    final text = content?.trim() ?? '';
+    return {
+      ChatColumns.chatId: chatId,
+      ChatColumns.senderId: senderId,
+      if (text.isNotEmpty) ChatColumns.content: text,
+      ChatColumns.image: ?imagePath,
+    };
+  }
 
   /// "Prénom Nom", falling back to the handle, then to an empty string.
   String displayName({String? name, String? surname, String? username}) {
@@ -246,6 +294,7 @@ class ChatMapper {
   /// Turns a server refusal into a [ChatException]; anything else is
   /// returned unchanged for `describeError`.
   Object mapError(Object error) {
+    if (error is StorageApiException) return _mapStorageError(error);
     if (error is! PostgrestApiException) return error;
     return switch (error.errorCode) {
       '42501' => const ChatException(
@@ -283,6 +332,31 @@ class ChatMapper {
     final String text => int.tryParse(text) ?? 0,
     _ => 0,
   };
+
+  /// Upload refusals: the bucket's size and type limits, its policies, or a
+  /// server that does not have the bucket yet.
+  Object _mapStorageError(StorageApiException error) {
+    final code = error.errorCode ?? '';
+    if (error.statusCode == 413 || code == 'EntityTooLarge') {
+      return const ChatException('La photo est trop lourde (5 Mo maximum).');
+    }
+    if (error.statusCode == 415 || code == 'InvalidMimeType') {
+      return const ChatException('Ce format d’image n’est pas accepté.');
+    }
+    if (code == 'NoSuchBucket' || error.message.contains('Bucket not found')) {
+      return const ChatException(
+        'L’envoi de photos n’est pas encore disponible sur le serveur.',
+      );
+    }
+    if (error.statusCode == 401 ||
+        error.statusCode == 403 ||
+        code == 'AccessDenied') {
+      return const ChatException(
+        'Vous ne participez plus à cette conversation.',
+      );
+    }
+    return error;
+  }
 
   static DateTime? _date(Object? value) => switch (value) {
     final DateTime date => date.toLocal(),

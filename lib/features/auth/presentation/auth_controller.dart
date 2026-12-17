@@ -5,8 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/state/base_controller.dart';
 import '../domain/email_account_status.dart';
+import '../domain/native_sign_in.dart';
 
 export '../domain/email_account_status.dart';
+export '../domain/native_sign_in.dart';
 
 /// Deep link Supabase sends the user back to after an OAuth sign-in or a
 /// password recovery email.
@@ -32,8 +34,14 @@ const String authRedirectUrl = String.fromEnvironment(
 /// The constructor deliberately touches nothing: [initialize] is what reads the
 /// session persisted on the device, and it is called by `AuthGate` once the
 /// widget tree is up.
+///
+/// [nativeSignIn] provides the device's Google and Apple sheets; without one
+/// (tests, the default) both providers go through the browser.
 class AuthController extends BaseController {
-  AuthController({super.service});
+  AuthController({super.service, NativeSignIn? nativeSignIn})
+    : _nativeSignIn = nativeSignIn ?? const NoNativeSignIn();
+
+  final NativeSignIn _nativeSignIn;
 
   StreamSubscription<AuthState>? _authSubscription;
   Session? _session;
@@ -216,6 +224,39 @@ class AuthController extends BaseController {
     });
   }
 
+  /// Signs in with Google or Apple: through the device's own sheet when
+  /// [NativeSignIn] offers it here, otherwise through the browser
+  /// ([signInWithOAuth]).
+  ///
+  /// The native sheet returns an ID token that Supabase verifies
+  /// (`signInWithIdToken`); the session then shows up on [session] through the
+  /// auth stream, with no deep link involved. Closing the sheet is not a
+  /// failure.
+  ///
+  /// Returns false only when something went wrong; the reason is in [error].
+  Future<bool> signInWithProvider(SocialProvider provider) async {
+    final oauthProvider = switch (provider) {
+      SocialProvider.google => OAuthProvider.google,
+      SocialProvider.apple => OAuthProvider.apple,
+    };
+    if (!_nativeSignIn.isAvailable(provider)) {
+      return signInWithOAuth(oauthProvider);
+    }
+
+    final done = await runQuery<bool>(() async {
+      final credential = await _nativeSignIn.signIn(provider);
+      if (credential == null) return false;
+      await client.auth.signInWithIdToken(
+        provider: oauthProvider,
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+        nonce: credential.rawNonce,
+      );
+      return true;
+    });
+    return done != null;
+  }
+
   /// Opens the provider's page in the system browser; the session arrives later
   /// through the deep link and shows up on [session]. Returns whether the
   /// browser was launched, not whether the sign-in succeeded.
@@ -387,6 +428,10 @@ String authErrorMessage(String? described) {
         'Ce lien a expiré ou a déjà été utilisé. Demandez un '
         'nouvel e-mail.',
     'same_password': 'Choisissez un mot de passe différent de l\'ancien.',
+    // signInWithIdToken: the provider is switched off in the dashboard.
+    'provider_disabled':
+        'Cette méthode de connexion n\'est pas activée pour le '
+        'moment.',
     // PostgREST: `email_account_status` is missing, i.e. its migration has not
     // been pushed to this project yet.
     'PGRST202':
@@ -426,6 +471,17 @@ String authErrorMessage(String? described) {
     'token has expired or is invalid':
         'Ce lien a expiré ou a déjà été '
         'utilisé. Demandez un nouvel e-mail.',
+    // signInWithIdToken refusals: the dashboard set-up is out of step with the
+    // app's client ids (see the README's native sign-in section).
+    'is not enabled':
+        'Cette méthode de connexion n\'est pas activée pour le '
+        'moment.',
+    'unacceptable audience':
+        'La connexion n\'est pas encore configurée sur le serveur. '
+        'Réessayez plus tard.',
+    'nonce':
+        'La vérification de sécurité de la connexion a échoué. '
+        'Réessayez.',
   };
 
   for (final MapEntry(key: code, value: message) in known.entries) {

@@ -67,6 +67,18 @@ dependencies:
 
     # remembers the light/dark choice made on the account page across launches
     shared_preferences: ^2.5.6
+    ota_update: ^7.1.0
+
+    # native "Continuer avec Google/Apple" sheets; their ID token goes to
+    # Supabase's signInWithIdToken (lib/features/auth/data/). crypto hashes the
+    # Apple nonce.
+    google_sign_in: ^7.2.0
+    sign_in_with_apple: ^8.2.0
+    crypto: ^3.0.8
+
+    # photos sent in conversations (gallery or camera; Photo Picker on
+    # Android 13+, so no storage permission)
+    image_picker: ^1.2.4
 
 dev_dependencies:
     flutter_test:

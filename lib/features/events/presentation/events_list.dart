@@ -12,6 +12,8 @@ import '../../../core/widgets/section_title.dart';
 import '../domain/event.dart';
 import 'event_controller.dart';
 import 'event_formatters.dart';
+import 'event_type_filter.dart';
+import 'widgets/event_type_filter_button.dart';
 
 /// French month abbreviations, indexed by `DateTime.month - 1`.
 ///
@@ -86,7 +88,11 @@ class _EventsListState extends State<EventsList> {
       backgroundColor: colors.mainBackgroundColor,
       body: Column(
         children: [
-          const PageHeader(title: 'Événements', showLogo: true),
+          const PageHeader(
+            title: 'Événements',
+            showLogo: true,
+            trailing: EventTypeFilterButton(),
+          ),
           Expanded(
             child: _EventsBody(
               onRefresh: _load,
@@ -118,10 +124,16 @@ class _EventsBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<EventController>();
-    final (:upcoming, :past) = controller.upcomingAndPast();
+    final filter = context.watch<EventTypeFilter?>();
+    final split = controller.upcomingAndPast();
+    final upcoming = filter?.apply(split.upcoming) ?? split.upcoming;
+    final past = filter?.apply(split.past) ?? split.past;
     final hasEvents = upcoming.isNotEmpty || past.isNotEmpty;
+    // Events exist, but none of the picked types.
+    final allFilteredOut =
+        !hasEvents && (split.upcoming.isNotEmpty || split.past.isNotEmpty);
 
-    if (!hasEvents) {
+    if (!hasEvents && !allFilteredOut) {
       switch (controller.status) {
         case ControllerStatus.idle:
         case ControllerStatus.loading:
@@ -151,7 +163,14 @@ class _EventsBody extends StatelessWidget {
             AppErrorText(message: controller.error),
             const SizedBox(height: 12),
           ],
-          if (!hasEvents) _EmptyState(colors: colors, textStyles: textStyles),
+          if (allFilteredOut)
+            _FilteredOutState(
+              onClear: filter!.clear,
+              colors: colors,
+              textStyles: textStyles,
+            )
+          else if (!hasEvents)
+            _EmptyState(colors: colors, textStyles: textStyles),
           if (upcoming.isNotEmpty) ...[
             SectionTitle(
               label: 'À VENIR',
@@ -173,7 +192,11 @@ class _EventsBody extends StatelessWidget {
           if (upcoming.isNotEmpty && past.isNotEmpty)
             const SizedBox(height: 20),
           if (past.isNotEmpty) ...[
-            SectionTitle(label: 'PASSÉS', textStyles: textStyles, colors: colors),
+            SectionTitle(
+              label: 'PASSÉS',
+              textStyles: textStyles,
+              colors: colors,
+            ),
             const SizedBox(height: 8),
             for (var i = 0; i < past.length; i++) ...[
               if (i > 0) const SizedBox(height: 10),
@@ -265,6 +288,45 @@ class _EmptyState extends StatelessWidget {
               color: colors.secondaryTextColor,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown when events exist but the type filter hides them all.
+class _FilteredOutState extends StatelessWidget {
+  const _FilteredOutState({
+    required this.onClear,
+    required this.colors,
+    required this.textStyles,
+  });
+
+  final VoidCallback onClear;
+  final CustomColors colors;
+  final CustomTextStyles textStyles;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 48),
+      child: Column(
+        children: [
+          Icon(
+            Icons.filter_alt_off_outlined,
+            size: 40,
+            color: colors.secondaryTextColor,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Aucun événement de ce type',
+            textAlign: TextAlign.center,
+            style: textStyles.subTitleStyle.copyWith(
+              color: colors.primaryTextColor,
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppSecondaryButton(label: 'Tout afficher', onPressed: onClear),
         ],
       ),
     );

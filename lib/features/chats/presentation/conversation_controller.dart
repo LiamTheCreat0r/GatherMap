@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../core/error/describe_error.dart';
 import '../../../core/logging/logs.dart';
 import '../../../core/state/base_controller.dart';
+import '../domain/chat_image.dart';
 import '../domain/chat_list_rules.dart';
 import '../domain/chat_message.dart';
 import '../domain/chat_repository.dart';
@@ -119,14 +120,27 @@ class ConversationController extends BaseController {
     open(found);
   }
 
-  /// Sends what was typed. Returns `true` once it is stored, so the composer
-  /// can clear; `false` when there was nothing to send or the send failed.
-  Future<bool> send(String typed) async {
-    final text = ChatRules.sendable(typed);
-    if (text == null) return false;
+  /// Sends what was typed, with [image] if one is attached. Returns `true`
+  /// once it is stored, so the composer can clear; `false` when there was
+  /// nothing to send or the send failed.
+  Future<bool> send(String typed, {ChatImage? image}) async {
+    if (_chatId == null ||
+        _sending ||
+        !ChatRules.canSend(typed, withImage: image != null)) {
+      return false;
+    }
+    if (image != null && !ChatRules.imageFits(image.bytes.length)) {
+      _sendError = 'La photo est trop lourde (5 Mo maximum).';
+      notifySafely();
+      return false;
+    }
     return _post(
-      (chatId) =>
-          _repository.send(chatId: chatId, senderId: userId, content: text),
+      (chatId) => _repository.send(
+        chatId: chatId,
+        senderId: userId,
+        content: ChatRules.sendable(typed),
+        image: image,
+      ),
     );
   }
 
@@ -262,7 +276,7 @@ class ConversationController extends BaseController {
     _busyPolls.clear();
   }
 
-  /// Runs one post (text, GIF or poll): one at a time, failure in
+  /// Runs one post (text, photo, GIF or poll): one at a time, failure in
   /// [sendError].
   Future<bool> _post(Future<void> Function(String chatId) post) async {
     final chatId = _chatId;

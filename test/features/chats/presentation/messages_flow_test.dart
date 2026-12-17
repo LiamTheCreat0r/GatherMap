@@ -207,6 +207,30 @@ void main() {
       expect(find.text('Marché'), findsNothing);
     });
 
+    testWidgets('a photo is previewed as such', (tester) async {
+      await _pump(
+        tester,
+        summaries: [
+          ChatSummary(
+            id: 'chat-friend',
+            kind: ChatKind.friend,
+            targetId: 'friendship-1',
+            friendId: 'lea',
+            friendName: 'Léa Martin',
+            lastMessage: ChatPreview(
+              content: '',
+              isPhoto: true,
+              senderId: 'me',
+              senderName: 'Moi',
+              sentAt: DateTime.now(),
+            ),
+          ),
+        ],
+      );
+
+      expect(find.text('Vous : 📷 Photo'), findsOneWidget);
+    });
+
     testWidgets('with nothing to show it says how to start', (tester) async {
       await _pump(tester);
 

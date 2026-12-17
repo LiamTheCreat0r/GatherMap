@@ -1,15 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../../core/config/build_info.dart';
 import '../../../../core/theme/app_themes.dart';
 import '../../../../core/widgets/app_logo.dart';
 
 /// Reads the app version, e.g. "1.0.0 (1)".
 typedef VersionLoader = Future<String> Function();
 
+/// CI builds show their run number: the platform's build number is the
+/// `versionCode`, which `--split-per-abi` turns into `abi × 1000 + N`.
 Future<String> _platformVersion() async {
   final info = await PackageInfo.fromPlatform();
-  return '${info.version} (${info.buildNumber})';
+  return '${info.version} (${BuildInfo.ciBuildNumber ?? info.buildNumber})';
 }
 
 /// Small sign-off at the bottom of the settings page: the mascot, the app name

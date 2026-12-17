@@ -1,3 +1,4 @@
+import 'chat_image.dart';
 import 'chat_message.dart';
 import 'chat_summary.dart';
 import 'gif.dart';
@@ -26,11 +27,13 @@ abstract interface class ChatRepository {
   /// The messages of [chatId], oldest first, kept up to date.
   Stream<List<ChatMessage>> watchMessages(String chatId);
 
-  /// Sends [content] from [senderId] into [chatId].
+  /// Sends [content], [image] or both from [senderId] into [chatId]. The
+  /// photo is uploaded first; it is removed again if the message is refused.
   Future<void> send({
     required String chatId,
     required String senderId,
-    required String content,
+    String? content,
+    ChatImage? image,
   });
 
   /// Sends [gif] from [senderId] into [chatId].
